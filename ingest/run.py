@@ -135,13 +135,18 @@ def main(argv=None) -> int:
         data.update(f_series)
         status.update(f_status)
         ids += [m["id"] for m in f_metas]
+        log.info("ETFs…")
+        e_metas, e_series, e_fund, e_status = fundamentals.run_etfs(scfg, "2005-01-01")
+        data.update(e_series); status.update(e_status); fund.update(e_fund)
+        f_metas += e_metas
+        ids += [m["id"] for m in e_metas]
 
     out = Path(args.out)
     (out / "series").mkdir(parents=True, exist_ok=True)
     catalog, snap = [], []
     for c in series_cfg + [dict(d, src="derived") for d in derived_cfg] + f_metas:
         sid = c["id"]
-        meta = {k: c.get(k) for k in ("id", "name", "cat", "src", "code", "unit", "op", "args", "group", "tab", "sub")}
+        meta = {k: c.get(k) for k in ("id", "name", "cat", "src", "code", "unit", "op", "args", "group", "tab", "sub", "etf")}
         meta = {k: v for k, v in meta.items() if v is not None}
         meta["dec"] = c.get("dec", 2)
         meta["status"] = status.get(sid, "error")
@@ -158,13 +163,24 @@ def main(argv=None) -> int:
             row = transforms.snapshot(s, c.get("unit", ""))
             if c.get("group") == sid and sid in fund:
                 f = fund[sid]
-                row.update(mcap=f.get("mcap"), pe=f.get("pe"), fpe=f.get("fpe"), dy=f.get("dy"))
+                if f.get("etf"):
+                    row.update(aum=f.get("aum"), expense=f.get("expense"), yld=f.get("yield"), pe=f.get("pe"))
+                else:
+                    row.update(mcap=f.get("mcap"), pe=f.get("pe"), fpe=f.get("fpe"), dy=f.get("dy"))
             snap.append({"id": sid, **{k: (_clean(v) if not isinstance(v, str) else v) for k, v in row.items()}})
         catalog.append(meta)
 
     now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     (out / "catalog.json").write_text(json.dumps({"generated": now, "indicators": catalog}, ensure_ascii=False, indent=1))
-    (out / "fund.json").write_text(json.dumps({k: {a: (_clean(b) if isinstance(b, float) else b) for a, b in v.items()} for k, v in fund.items()}, ensure_ascii=False))
+    def _deep(x):
+        if isinstance(x, float):
+            return _clean(x)
+        if isinstance(x, dict):
+            return {k: _deep(v) for k, v in x.items()}
+        if isinstance(x, list):
+            return [_deep(v) for v in x]
+        return x
+    (out / "fund.json").write_text(json.dumps(_deep(fund), ensure_ascii=False))
     (out / "snapshot.json").write_text(json.dumps({"generated": now, "rows": snap}, ensure_ascii=False, separators=(",", ":")))
 
     ok = sum(1 for v in status.values() if v == "ok")

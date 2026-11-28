@@ -243,3 +243,71 @@ def run(cfg: dict, start: str) -> tuple[list[dict], dict[str, pd.Series], dict, 
         for sid in ("SPXPE", "SPXCAPE", "SPXEPS", "SPXEY", "SPXDY"):
             status[sid] = f"error: {e}"
     return metas, series, fund, status
+
+
+ETF_KEYS = {"longName": "name", "shortName": "short", "category": "category", "fundFamily": "family", "currency": "currency",
+            "totalAssets": "aum", "netExpenseRatio": "expense", "annualReportExpenseRatio": "expense_ar", "yield": "yield",
+            "dividendYield": "dy", "trailingPE": "pe", "beta3Year": "beta", "ytdReturn": "ytd_ret",
+            "threeYearAverageReturn": "ret3y", "fiveYearAverageReturn": "ret5y", "navPrice": "nav", "legalType": "legal"}
+
+
+def etf_info(ticker: str) -> dict:
+    t = yf.Ticker(ticker)
+    info = {}
+    try:
+        raw = t.info or {}
+        info = {v: (raw.get(k) if isinstance(raw.get(k), str) else _num(raw.get(k))) for k, v in ETF_KEYS.items()}
+        if info.get("expense") is None and info.get("expense_ar") is not None:
+            info["expense"] = info["expense_ar"] * 100 if info["expense_ar"] < 0.05 else info["expense_ar"]
+        incep = raw.get("fundInceptionDate")
+        if incep:
+            info["inception"] = pd.to_datetime(incep, unit="s").strftime("%Y-%m-%d")
+    except Exception as e:  # noqa: BLE001
+        log.info("    info ETF no disponible %s: %s", ticker, e)
+    try:
+        fd = t.funds_data
+        th = fd.top_holdings
+        if th is not None and not th.empty:
+            col = [c for c in th.columns if "Percent" in c or "%" in c]
+            info["holdings"] = [{"symbol": str(i), "name": str(r.get("Name", "")), "pct": _num(r[col[0]]) if col else None}
+                                for i, r in th.head(15).iterrows()]
+        sw = fd.sector_weightings
+        if sw:
+            info["sectors"] = {k: _num(v) for k, v in sw.items() if _num(v)}
+        ac = getattr(fd, "asset_classes", None)
+        if ac:
+            info["assets"] = {k: _num(v) for k, v in ac.items() if _num(v)}
+    except Exception as e:  # noqa: BLE001
+        log.info("    composición no disponible %s: %s", ticker, e)
+    info["etf"] = True
+    return info
+
+
+def run_etfs(cfg: dict, start: str) -> tuple[list[dict], dict[str, pd.Series], dict, dict[str, str]]:
+    metas, series, fund, status = [], {}, {}, {}
+    groups = cfg.get("etf_groups", []) or []
+    tickers = [tk for g in groups for tk in g["tickers"]]
+    if not tickers:
+        return metas, series, fund, status
+    df = yf.download(tickers, start=start, interval="1d", auto_adjust=False, progress=False, threads=True, group_by="column")
+    close = df["Close"] if df is not None and not df.empty else pd.DataFrame()
+    if isinstance(close, pd.Series):
+        close = close.to_frame(tickers[0])
+    for g in groups:
+        for tk in g["tickers"]:
+            if tk not in close.columns or close[tk].dropna().empty:
+                status[tk] = "error: sin precios"
+                log.error("  ERR %-8s sin precios", tk)
+                continue
+            s = close[tk].dropna().astype("float64")
+            s.index = pd.to_datetime(s.index).tz_localize(None).normalize()
+            s = s[~s.index.duplicated(keep="last")]
+            info = etf_info(tk)
+            fund[tk] = info
+            series[tk] = s
+            metas.append({"id": tk, "name": info.get("short") or info.get("name") or tk, "cat": g["cat"], "src": "yahoo",
+                          "code": tk, "unit": info.get("currency") or "USD", "dec": 2, "group": tk, "etf": True, "tab": "Precio"})
+            status[tk] = "ok"
+            time.sleep(0.25)
+    log.info("  ok  ETFs: %d de %d", sum(1 for t in tickers if status.get(t) == "ok"), len(tickers))
+    return metas, series, fund, status

@@ -10,3 +10,23 @@ groups:
               CMPC.SN, ENELAM.SN, ENELCHILE.SN, CCU.SN, ANDINA-B.SN, PARAUCO.SN, CAP.SN, COLBUN.SN,
               LTM.SN, ENTEL.SN, AGUAS-A.SN, VAPORES.SN, QUINENCO.SN, MALLPLAZA.SN, RIPLEY.SN, SMU.SN,
               CONCHATORO.SN, IAM.SN, ECL.SN, SONDA.SN, CENCOMALLS.SN]
+
+# ETFs (etf: true → ficha de fondo: patrimonio, gasto, yield, posiciones y sectores)
+etf_groups:
+  - cat: ETF · Índices y factores
+    tickers: [SPY, IVV, VOO, VTI, QQQ, QQQM, DIA, IWM, IJH, MDY, VO, VB, RSP, VTV, VUG, IWF, IWD, SCHD, VYM, DVY,
+              NOBL, MTUM, QUAL, USMV, VLUE, SPLV]
+  - cat: ETF · Sectores y temáticos
+    tickers: [XLK, XLF, XLE, XLV, XLI, XLY, XLP, XLU, XLB, XLRE, XLC, SMH, SOXX, IGV, XBI, IBB, KRE, KBE, ITB,
+              XHB, XME, XOP, OIH, JETS, ITA, PAVE, TAN, ICLN, LIT, URA, COPX, GDX, GDXJ, SIL, ARKK, BOTZ, CIBR,
+              HACK, SKYY, FDN, KWEB]
+  - cat: ETF · Internacional y países
+    tickers: [ACWI, VT, VXUS, EFA, VEA, IEFA, EEM, VWO, IEMG, VGK, EZU, FEZ, EWJ, EWG, EWU, EWQ, EWI, EWP, EWL,
+              EWD, EWN, EWC, EWA, EWH, EWS, EWY, EWT, INDA, FXI, MCHI, ASHR, KSA, EZA, TUR, THD, EIDO, EPHE, VNM,
+              ILF, ECH, EWZ, EWW, ARGT, EPU, GXG]
+  - cat: ETF · Renta fija
+    tickers: [AGG, BND, GOVT, SHY, IEI, IEF, TLT, TIP, SGOV, BIL, LQD, VCIT, VCSH, HYG, JNK, EMB, EMLC, BNDX,
+              MUB, MBB, FLOT, PFF]
+  - cat: ETF · Materias primas y otros
+    tickers: [GLD, IAU, SLV, PPLT, CPER, USO, BNO, UNG, DBC, PDBC, DBA, WEAT, CORN, VNQ, VNQI, IYR, UUP, FXE,
+              FXY, FXB, IBIT, FBTC, ETHA]
