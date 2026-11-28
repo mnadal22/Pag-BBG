@@ -194,14 +194,18 @@ def shiller() -> dict[str, pd.Series]:
 
 def wiki_universe() -> dict[str, list[str]]:
     """Constituyentes actuales del S&P 500 y Nasdaq 100 desde Wikipedia (tickers en formato Yahoo)."""
+    import io
+    import requests
+    ua = {"User-Agent": "Mozilla/5.0 (terminal-indicadores; datos para uso personal)"}
+    page = lambda u: io.StringIO(requests.get(u, headers=ua, timeout=30).text)
     out = {}
     try:
-        t = pd.read_html("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies", attrs={"id": "constituents"})[0]
+        t = pd.read_html(page("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"), attrs={"id": "constituents"})[0]
         out["Acciones EE.UU."] = [str(x).replace(".", "-").strip() for x in t["Symbol"]]
     except Exception as e:  # noqa: BLE001
         log.error("  no se pudo leer S&P 500 de Wikipedia: %s", e)
     try:
-        for t in pd.read_html("https://en.wikipedia.org/wiki/Nasdaq-100"):
+        for t in pd.read_html(page("https://en.wikipedia.org/wiki/Nasdaq-100")):
             col = [c for c in t.columns if str(c).lower() in ("ticker", "symbol")]
             if col and len(t) > 90:
                 out["Nasdaq 100"] = [str(x).replace(".", "-").strip() for x in t[col[0]]]
