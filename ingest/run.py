@@ -23,7 +23,7 @@ import pandas as pd
 import requests
 import yaml
 
-from ingest import transforms
+from ingest import fundamentals, transforms
 from ingest.sources import bcch, fred, yahoo
 
 log = logging.getLogger("ingest")
@@ -97,6 +97,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--catalog", default="catalog/indicators.yaml")
     ap.add_argument("--out", default="site/data")
+    ap.add_argument("--stocks", default="catalog/stocks.yaml")
+    ap.add_argument("--skip-stocks", action="store_true")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
@@ -124,12 +126,22 @@ def main(argv=None) -> int:
         except Exception as e:  # noqa: BLE001
             status[c["id"]] = f"error: {e}"
 
+    # Acciones con fundamentals + valorización histórica del S&P 500
+    f_metas, fund = [], {}
+    if not args.skip_stocks and Path(args.stocks).exists():
+        log.info("Fundamentals de acciones…")
+        scfg = yaml.safe_load(Path(args.stocks).read_text(encoding="utf-8"))
+        f_metas, f_series, fund, f_status = fundamentals.run(scfg, "2010-01-01")
+        data.update(f_series)
+        status.update(f_status)
+        ids += [m["id"] for m in f_metas]
+
     out = Path(args.out)
     (out / "series").mkdir(parents=True, exist_ok=True)
     catalog, snap = [], []
-    for c in series_cfg + [dict(d, src="derived") for d in derived_cfg]:
+    for c in series_cfg + [dict(d, src="derived") for d in derived_cfg] + f_metas:
         sid = c["id"]
-        meta = {k: c.get(k) for k in ("id", "name", "cat", "src", "code", "unit", "op", "args")}
+        meta = {k: c.get(k) for k in ("id", "name", "cat", "src", "code", "unit", "op", "args", "group", "tab", "sub")}
         meta = {k: v for k, v in meta.items() if v is not None}
         meta["dec"] = c.get("dec", 2)
         meta["status"] = status.get(sid, "error")
@@ -144,11 +156,15 @@ def main(argv=None) -> int:
                 )
             )
             row = transforms.snapshot(s, c.get("unit", ""))
+            if c.get("group") == sid and sid in fund:
+                f = fund[sid]
+                row.update(mcap=f.get("mcap"), pe=f.get("pe"), fpe=f.get("fpe"), dy=f.get("dy"))
             snap.append({"id": sid, **{k: (_clean(v) if not isinstance(v, str) else v) for k, v in row.items()}})
         catalog.append(meta)
 
     now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     (out / "catalog.json").write_text(json.dumps({"generated": now, "indicators": catalog}, ensure_ascii=False, indent=1))
+    (out / "fund.json").write_text(json.dumps({k: {a: (_clean(b) if isinstance(b, float) else b) for a, b in v.items()} for k, v in fund.items()}, ensure_ascii=False))
     (out / "snapshot.json").write_text(json.dumps({"generated": now, "rows": snap}, ensure_ascii=False, separators=(",", ":")))
 
     ok = sum(1 for v in status.values() if v == "ok")

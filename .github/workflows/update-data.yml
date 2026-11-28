@@ -3,7 +3,7 @@ name: Actualizar datos y publicar
 on:
   schedule:
     # Horas en UTC. Chile (verano) = UTC-3.
-    - cron: "*/15 12-21 * * 1-5"  # cada 15 min, 09:00–18:45 Chile, días hábiles (mercados abiertos)
+    - cron: "0 12-21 * * 1-5"     # cada hora, 09:00–18:00 Chile, días hábiles
     - cron: "30 22 * * 1-5"       # 19:30 Chile, cierre definitivo de EE.UU.
     - cron: "0 */4 * * 0,6"       # fin de semana cada 4 h (cripto)
     # Nota: GitHub puede atrasar los cron programados algunos minutos en horas de alta carga.
@@ -24,7 +24,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 

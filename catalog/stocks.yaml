@@ -1,0 +1,12 @@
+# Acciones con fundamentals (precio, market cap, PER histórico, UPA, beneficios).
+# Para agregar una: añade el ticker de Yahoo a la lista que corresponda.
+groups:
+  - cat: Acciones EE.UU.
+    tickers: [AAPL, MSFT, NVDA, AMZN, GOOGL, META, BRK-B, TSLA, AVGO, JPM, LLY, V, UNH, XOM, MA, JNJ, PG,
+              HD, COST, ABBV, WMT, NFLX, BAC, KO, CRM, ORCL, CVX, MRK, AMD, PEP, ADBE, TMO, MCD, CSCO,
+              DIS, INTC, IBM, GS, CAT, NKE]
+  - cat: Acciones Chile
+    tickers: [SQM-B.SN, CHILE.SN, BSANTANDER.SN, BCI.SN, ITAUCL.SN, FALABELLA.SN, CENCOSUD.SN, COPEC.SN,
+              CMPC.SN, ENELAM.SN, ENELCHILE.SN, CCU.SN, ANDINA-B.SN, PARAUCO.SN, CAP.SN, COLBUN.SN,
+              LTM.SN, ENTEL.SN, AGUAS-A.SN, VAPORES.SN, QUINENCO.SN, MALLPLAZA.SN, RIPLEY.SN, SMU.SN,
+              CONCHATORO.SN, IAM.SN, ECL.SN, SONDA.SN, CENCOMALLS.SN]
