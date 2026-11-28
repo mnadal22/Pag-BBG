@@ -71,16 +71,46 @@ def _eps_quarterly(t: yf.Ticker) -> pd.Series | None:
     return q if q is not None and len(q) >= 4 else None
 
 
+def batch_prices(tickers: list[str], start: str, chunk: int = 80) -> dict[str, pd.Series]:
+    """Precios de cierre en lotes (pocas consultas a Yahoo), con reintentos si limita."""
+    out = {}
+    for i in range(0, len(tickers), chunk):
+        part = tickers[i:i + chunk]
+        for attempt in range(4):
+            try:
+                df = yf.download(part, start=start, interval="1d", auto_adjust=False, progress=False, threads=False, group_by="column")
+                close = df["Close"] if df is not None and not df.empty else pd.DataFrame()
+                if isinstance(close, pd.Series):
+                    close = close.to_frame(part[0])
+                for tk in part:
+                    if tk in close.columns and not close[tk].dropna().empty:
+                        s = close[tk].dropna().astype("float64")
+                        s.index = pd.to_datetime(s.index).tz_localize(None).normalize()
+                        out[tk] = s[~s.index.duplicated(keep="last")]
+                if sum(tk in out for tk in part) >= len(part) * 0.8:
+                    break
+            except Exception as e:  # noqa: BLE001
+                log.info("    lote de precios falló (%s), reintento", e)
+            time.sleep(20 * (attempt + 1))
+        time.sleep(3)
+    return out
+
+
+PRICES: dict[str, pd.Series] = {}
+
+
 def stock(ticker: str, start: str) -> tuple[dict, dict[str, pd.Series]]:
     t = yf.Ticker(ticker)
     out: dict[str, pd.Series] = {}
 
-    px = t.history(start=start, interval="1d", auto_adjust=False)
-    if px is None or px.empty:
-        raise RuntimeError("sin precios")
-    close = px["Close"].dropna()
-    close.index = pd.to_datetime(close.index).tz_localize(None).normalize()
-    close = close[~close.index.duplicated(keep="last")]
+    close = PRICES.get(ticker)
+    if close is None:
+        px = t.history(start=start, interval="1d", auto_adjust=False)
+        if px is None or px.empty:
+            raise RuntimeError("sin precios")
+        close = px["Close"].dropna()
+        close.index = pd.to_datetime(close.index).tz_localize(None).normalize()
+        close = close[~close.index.duplicated(keep="last")]
     out[ticker] = close
 
     info = {}
@@ -96,14 +126,7 @@ def stock(ticker: str, start: str) -> tuple[dict, dict[str, pd.Series]]:
     same_ccy = not info.get("fin_currency") or not info.get("currency") or info["fin_currency"] == info["currency"]
 
     # Capitalización: precio × acciones (histórico si existe; si no, acciones actuales)
-    shares = None
-    try:
-        sh = t.get_shares_full(start=start)
-        if sh is not None and not sh.empty:
-            sh.index = pd.to_datetime(sh.index).tz_localize(None).normalize()
-            shares = sh[~sh.index.duplicated(keep="last")].sort_index()
-    except Exception:  # noqa: BLE001
-        pass
+    shares = None  # se usan las acciones actuales (menos consultas a Yahoo)
     if shares is not None and len(shares) > 3:
         sh_d = shares.reindex(close.index.union(shares.index)).ffill().bfill().reindex(close.index)
         out[f"{ticker}__MCAP"] = (close * sh_d).dropna()
@@ -267,24 +290,44 @@ def run(cfg: dict, start: str) -> tuple[list[dict], dict[str, pd.Series], dict, 
     jobs = [(g["cat"], tk) for g in groups for tk in g["tickers"]]
     log.info("  universo de acciones: %d", len(jobs))
 
+    PRICES.clear()
+    PRICES.update(batch_prices([tk for _, tk in jobs], start))
+    log.info("  precios en lote: %d de %d", len(PRICES), len(jobs))
+
     def work(job):
         cat, tk = job
-        for attempt in range(2):
+        err = None
+        for attempt in range(3):
             try:
                 info, s = stock(tk, start)
+                if not info.get("short") and not info.get("name") and attempt < 2:
+                    raise RuntimeError("Too Many Requests (ficha vacía)")
                 return cat, tk, info, s, None
             except Exception as e:  # noqa: BLE001
                 err = e
-                time.sleep(2)
+                time.sleep((30 if "Too Many" in str(e) or "Rate" in str(e) else 3) * (attempt + 1))
         return cat, tk, None, None, err
 
-    with ThreadPoolExecutor(max_workers=int(cfg.get("workers", 6))) as ex:
+    with ThreadPoolExecutor(max_workers=int(cfg.get("workers", 3))) as ex:
         results = list(ex.map(work, jobs))
+    prev = cfg.get("_prev") or ([], {}, {}, {})
+    p_metas = {}
+    for mm in prev[0]:
+        p_metas.setdefault(mm.get("group") or mm["id"], []).append(mm)
     for cat, tk, info, s, err in results:
         if err is not None:
-            status[tk] = f"error: {err}"
-            log.error("  ERR %-14s %s", tk, err)
+            if tk in prev[2] and tk in p_metas:
+                fund[tk] = prev[2][tk]
+                for mm in p_metas[tk]:
+                    if mm["id"] in prev[1]:
+                        series[mm["id"]] = prev[1][mm["id"]]; metas.append(mm); status[mm["id"]] = "ok"
+                log.info("  ~   %-14s se reutiliza el dato anterior (%s)", tk, err)
+            else:
+                status[tk] = f"error: {err}"
+                log.error("  ERR %-14s %s", tk, err)
             continue
+        if not info.get("short") and not info.get("name") and tk in prev[2]:
+            info = {**prev[2][tk], **{k: v for k, v in info.items() if v is not None}}
         info.update(screen_metrics(s, tk, info))
         fund[tk] = info
         name = info.get("short") or info.get("name") or tk
@@ -339,7 +382,16 @@ def etf_info(ticker: str) -> dict:
     t = yf.Ticker(ticker)
     info = {}
     try:
-        raw = t.info or {}
+        raw = {}
+        for attempt in range(3):
+            try:
+                raw = t.info or {}
+                if raw.get("shortName") or raw.get("longName"):
+                    break
+            except Exception as e:  # noqa: BLE001
+                if "Too Many" not in str(e) and "Rate" not in str(e):
+                    raise
+            time.sleep(30 * (attempt + 1))
         info = {v: (raw.get(k) if isinstance(raw.get(k), str) else _num(raw.get(k))) for k, v in ETF_KEYS.items()}
         if info.get("expense") is None and info.get("expense_ar") is not None:
             info["expense"] = info["expense_ar"] * 100 if info["expense_ar"] < 0.05 else info["expense_ar"]
@@ -374,22 +426,22 @@ def run_etfs(cfg: dict, start: str) -> tuple[list[dict], dict[str, pd.Series], d
     if not tickers:
         return metas, series, fund, status
     global ETF_INFO
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    px = batch_prices(tickers, start)
+    with ThreadPoolExecutor(max_workers=3) as ex:
         ETF_INFO = dict(zip(tickers, ex.map(etf_info, tickers)))
-    df = yf.download(tickers, start=start, interval="1d", auto_adjust=False, progress=False, threads=True, group_by="column")
-    close = df["Close"] if df is not None and not df.empty else pd.DataFrame()
-    if isinstance(close, pd.Series):
-        close = close.to_frame(tickers[0])
+    prev = cfg.get("_prev") or ([], {}, {}, {})
     for g in groups:
         for tk in g["tickers"]:
-            if tk not in close.columns or close[tk].dropna().empty:
+            s = px.get(tk)
+            if s is None and tk in prev[1]:
+                s = prev[1][tk]
+            if s is None:
                 status[tk] = "error: sin precios"
                 log.error("  ERR %-8s sin precios", tk)
                 continue
-            s = close[tk].dropna().astype("float64")
-            s.index = pd.to_datetime(s.index).tz_localize(None).normalize()
-            s = s[~s.index.duplicated(keep="last")]
             info = ETF_INFO.get(tk) or {"etf": True}
+            if not info.get("short") and tk in prev[2]:
+                info = prev[2][tk]
             fund[tk] = info
             series[tk] = s
             metas.append({"id": tk, "name": info.get("short") or info.get("name") or tk, "cat": g["cat"], "src": "yahoo",

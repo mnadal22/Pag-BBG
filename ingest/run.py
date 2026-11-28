@@ -138,6 +138,11 @@ def main(argv=None) -> int:
         else:
             log.info("Fundamentals de acciones…")
             scfg = yaml.safe_load(Path(args.stocks).read_text(encoding="utf-8"))
+            if cache.exists():
+                try:
+                    scfg["_prev"] = pickle.loads(cache.read_bytes())
+                except Exception:  # noqa: BLE001
+                    pass
             f_metas, f_series, fund, f_status = fundamentals.run(scfg, "2010-01-01")
             log.info("ETFs…")
             e_metas, e_series, e_fund, e_status = fundamentals.run_etfs(scfg, "2005-01-01")
