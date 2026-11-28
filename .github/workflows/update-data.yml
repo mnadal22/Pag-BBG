@@ -24,7 +24,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
@@ -35,8 +35,17 @@ jobs:
 
       - run: pip install -r requirements.txt
 
+      - name: Caché de fundamentals
+        uses: actions/cache@v6
+        with:
+          path: .cache
+          key: fund-${{ github.run_id }}
+          restore-keys: fund-
+
       - name: Descargar indicadores
         env:
+          # Fundamentals completos al cierre (19:30 Chile), al lanzar a mano o al cambiar código; el resto de las horas reutiliza la caché
+          FUND_MODE: ${{ (github.event_name == 'schedule' && github.event.schedule != '30 22 * * 1-5') && 'cache' || 'full' }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           BCCH_USER: ${{ secrets.BCCH_USER }}
           BCCH_PASS: ${{ secrets.BCCH_PASS }}

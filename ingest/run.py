@@ -129,17 +129,24 @@ def main(argv=None) -> int:
     # Acciones con fundamentals + valorización histórica del S&P 500
     f_metas, fund = [], {}
     if not args.skip_stocks and Path(args.stocks).exists():
-        log.info("Fundamentals de acciones…")
-        scfg = yaml.safe_load(Path(args.stocks).read_text(encoding="utf-8"))
-        f_metas, f_series, fund, f_status = fundamentals.run(scfg, "2010-01-01")
+        import pickle
+        cache = Path(os.environ.get("FUND_CACHE", ".cache/fund.pkl"))
+        mode = os.environ.get("FUND_MODE", "full")
+        if mode == "cache" and cache.exists():
+            log.info("Fundamentals: usando caché del día (%s)", cache)
+            f_metas, f_series, fund, f_status = pickle.loads(cache.read_bytes())
+        else:
+            log.info("Fundamentals de acciones…")
+            scfg = yaml.safe_load(Path(args.stocks).read_text(encoding="utf-8"))
+            f_metas, f_series, fund, f_status = fundamentals.run(scfg, "2010-01-01")
+            log.info("ETFs…")
+            e_metas, e_series, e_fund, e_status = fundamentals.run_etfs(scfg, "2005-01-01")
+            f_metas += e_metas; f_series.update(e_series); fund.update(e_fund); f_status.update(e_status)
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_bytes(pickle.dumps((f_metas, f_series, fund, f_status)))
         data.update(f_series)
         status.update(f_status)
         ids += [m["id"] for m in f_metas]
-        log.info("ETFs…")
-        e_metas, e_series, e_fund, e_status = fundamentals.run_etfs(scfg, "2005-01-01")
-        data.update(e_series); status.update(e_status); fund.update(e_fund)
-        f_metas += e_metas
-        ids += [m["id"] for m in e_metas]
 
     out = Path(args.out)
     (out / "series").mkdir(parents=True, exist_ok=True)

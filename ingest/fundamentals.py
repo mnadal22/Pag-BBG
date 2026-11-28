@@ -12,6 +12,7 @@ y un diccionario con la ficha actual (market cap, PER, UPA, dividendos, sector, 
 import logging
 import math
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pandas as pd
@@ -191,38 +192,116 @@ def shiller() -> dict[str, pd.Series]:
     return {k: v[v.index.notna()].sort_index() for k, v in out.items() if not v.empty}
 
 
+def wiki_universe() -> dict[str, list[str]]:
+    """Constituyentes actuales del S&P 500 y Nasdaq 100 desde Wikipedia (tickers en formato Yahoo)."""
+    out = {}
+    try:
+        t = pd.read_html("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies", attrs={"id": "constituents"})[0]
+        out["Acciones EE.UU."] = [str(x).replace(".", "-").strip() for x in t["Symbol"]]
+    except Exception as e:  # noqa: BLE001
+        log.error("  no se pudo leer S&P 500 de Wikipedia: %s", e)
+    try:
+        for t in pd.read_html("https://en.wikipedia.org/wiki/Nasdaq-100"):
+            col = [c for c in t.columns if str(c).lower() in ("ticker", "symbol")]
+            if col and len(t) > 90:
+                out["Nasdaq 100"] = [str(x).replace(".", "-").strip() for x in t[col[0]]]
+                break
+    except Exception as e:  # noqa: BLE001
+        log.error("  no se pudo leer Nasdaq 100 de Wikipedia: %s", e)
+    return out
+
+
+def screen_metrics(s: dict[str, pd.Series], tk: str, info: dict) -> dict:
+    """Métricas para el screener calculadas con la historia."""
+    m = {}
+    pe = s.get(f"{tk}__PE")
+    if pe is not None and len(pe) > 20:
+        end = pe.index[-1]
+        for yrs, k in ((5, "pe5"), (10, "pe10"), (99, "peAll")):
+            w = pe[pe.index >= end - pd.DateOffset(years=yrs)]
+            if len(w) > 10:
+                m[k] = float(w.mean())
+    eps = s.get(f"{tk}__EPS")
+    if eps is not None and len(eps) >= 2:
+        e = eps.dropna()
+        for yrs, k in ((5, "eps_cagr5"), (99, "eps_cagr")):
+            w = e[e.index >= e.index[-1] - pd.DateOffset(years=yrs)]
+            if len(w) >= 2 and w.iloc[0] > 0 and w.iloc[-1] > 0:
+                y = (w.index[-1] - w.index[0]).days / 365.25
+                if y >= 0.9:
+                    m[k] = float((w.iloc[-1] / w.iloc[0]) ** (1 / y) - 1)
+        # volatilidad del crecimiento anual del BPA (para clasificar cíclicas)
+        yearly = e.resample("YE").last().dropna()
+        g = yearly.pct_change().dropna()
+        g = g[(yearly.shift(1).dropna() > 0).reindex(g.index, fill_value=False)]
+        if len(g) >= 2:
+            m["eps_vol"] = float(g.std())
+            m["eps_neg_years"] = int((g < 0).sum())
+    ni = s.get(f"{tk}__NI")
+    if ni is not None and len(ni):
+        m["ni_last"] = float(ni.iloc[-1])
+    return m
+
+
 def run(cfg: dict, start: str) -> tuple[list[dict], dict[str, pd.Series], dict, dict[str, str]]:
     """Devuelve (metadatos, series, fichas, estados)."""
     metas, series, fund, status = [], {}, {}, {}
-    for g in cfg.get("groups", []):
-        for tk in g["tickers"]:
+    groups = [dict(g) for g in cfg.get("groups", [])]
+    if cfg.get("wikipedia", True):
+        wk = wiki_universe()
+        seen = {tk for g in groups for tk in g["tickers"]}
+        for cat in ("Acciones EE.UU.", "Nasdaq 100"):
+            extra = [t for t in wk.get(cat, []) if t not in seen]
+            seen.update(extra)
+            if not extra:
+                continue
+            tgt = next((g for g in groups if g["cat"] == "Acciones EE.UU."), None)
+            if tgt is None:
+                groups.append({"cat": "Acciones EE.UU.", "tickers": extra})
+            else:
+                tgt["tickers"] = list(tgt["tickers"]) + extra
+    jobs = [(g["cat"], tk) for g in groups for tk in g["tickers"]]
+    log.info("  universo de acciones: %d", len(jobs))
+
+    def work(job):
+        cat, tk = job
+        for attempt in range(2):
             try:
                 info, s = stock(tk, start)
-                fund[tk] = info
-                name = info.get("short") or info.get("name") or tk
-                ccy = info.get("currency") or ""
-                base = {"cat": g["cat"], "src": "yahoo", "group": tk}
-                specs = [
-                    (tk, name, ccy, 2, "Precio"),
-                    (f"{tk}__MCAP", f"{name} · market cap", ccy, 0, "Market cap"),
-                    (f"{tk}__PE", f"{name} · PER", "x", 1, "PER"),
-                    (f"{tk}__EPS", f"{name} · UPA 12m", ccy, 2, "UPA 12m"),
-                    (f"{tk}__NI", f"{name} · utilidad neta anual", ccy, 0, "Utilidad anual"),
-                    (f"{tk}__NIQ", f"{name} · utilidad neta trimestral", ccy, 0, "Utilidad trim."),
-                    (f"{tk}__REV", f"{name} · ventas anuales", ccy, 0, "Ventas anuales"),
-                    (f"{tk}__REVQ", f"{name} · ventas trimestrales", ccy, 0, "Ventas trim."),
-                ]
-                for sid, nm, unit, dec, tab in specs:
-                    if sid in s and not s[sid].empty:
-                        series[sid] = s[sid]
-                        metas.append({"id": sid, "name": nm, "unit": unit, "dec": dec, "tab": tab, "code": tk,
-                                      "sub": sid != tk, **base})
-                        status[sid] = "ok"
-                log.info("  ok  %-14s %s", tk, ", ".join(k.split("__")[-1] if "__" in k else "precio" for k in s))
+                return cat, tk, info, s, None
             except Exception as e:  # noqa: BLE001
-                status[tk] = f"error: {e}"
-                log.error("  ERR %-14s %s", tk, e)
-            time.sleep(0.4)
+                err = e
+                time.sleep(2)
+        return cat, tk, None, None, err
+
+    with ThreadPoolExecutor(max_workers=int(cfg.get("workers", 6))) as ex:
+        results = list(ex.map(work, jobs))
+    for cat, tk, info, s, err in results:
+        if err is not None:
+            status[tk] = f"error: {err}"
+            log.error("  ERR %-14s %s", tk, err)
+            continue
+        info.update(screen_metrics(s, tk, info))
+        fund[tk] = info
+        name = info.get("short") or info.get("name") or tk
+        ccy = info.get("currency") or ""
+        base = {"cat": cat, "src": "yahoo", "group": tk}
+        specs = [
+            (tk, name, ccy, 2, "Precio"),
+            (f"{tk}__MCAP", f"{name} · market cap", ccy, 0, "Market cap"),
+            (f"{tk}__PE", f"{name} · PER", "x", 1, "PER"),
+            (f"{tk}__EPS", f"{name} · UPA 12m", ccy, 2, "UPA 12m"),
+            (f"{tk}__NI", f"{name} · utilidad neta anual", ccy, 0, "Utilidad anual"),
+            (f"{tk}__NIQ", f"{name} · utilidad neta trimestral", ccy, 0, "Utilidad trim."),
+            (f"{tk}__REV", f"{name} · ventas anuales", ccy, 0, "Ventas anuales"),
+            (f"{tk}__REVQ", f"{name} · ventas trimestrales", ccy, 0, "Ventas trim."),
+        ]
+        for sid, nm, unit, dec, tab in specs:
+            if sid in s and not s[sid].empty:
+                series[sid] = s[sid]
+                metas.append({"id": sid, "name": nm, "unit": unit, "dec": dec, "tab": tab, "code": tk, "sub": sid != tk, **base})
+                status[sid] = "ok"
+    log.info("  ok  acciones: %d de %d", len(fund), len(jobs))
 
     try:
         sh = shiller()
@@ -245,6 +324,7 @@ def run(cfg: dict, start: str) -> tuple[list[dict], dict[str, pd.Series], dict, 
     return metas, series, fund, status
 
 
+ETF_INFO: dict = {}
 ETF_KEYS = {"longName": "name", "shortName": "short", "category": "category", "fundFamily": "family", "currency": "currency",
             "totalAssets": "aum", "netExpenseRatio": "expense", "annualReportExpenseRatio": "expense_ar", "yield": "yield",
             "dividendYield": "dy", "trailingPE": "pe", "beta3Year": "beta", "ytdReturn": "ytd_ret",
@@ -289,6 +369,9 @@ def run_etfs(cfg: dict, start: str) -> tuple[list[dict], dict[str, pd.Series], d
     tickers = [tk for g in groups for tk in g["tickers"]]
     if not tickers:
         return metas, series, fund, status
+    global ETF_INFO
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        ETF_INFO = dict(zip(tickers, ex.map(etf_info, tickers)))
     df = yf.download(tickers, start=start, interval="1d", auto_adjust=False, progress=False, threads=True, group_by="column")
     close = df["Close"] if df is not None and not df.empty else pd.DataFrame()
     if isinstance(close, pd.Series):
@@ -302,12 +385,11 @@ def run_etfs(cfg: dict, start: str) -> tuple[list[dict], dict[str, pd.Series], d
             s = close[tk].dropna().astype("float64")
             s.index = pd.to_datetime(s.index).tz_localize(None).normalize()
             s = s[~s.index.duplicated(keep="last")]
-            info = etf_info(tk)
+            info = ETF_INFO.get(tk) or {"etf": True}
             fund[tk] = info
             series[tk] = s
             metas.append({"id": tk, "name": info.get("short") or info.get("name") or tk, "cat": g["cat"], "src": "yahoo",
                           "code": tk, "unit": info.get("currency") or "USD", "dec": 2, "group": tk, "etf": True, "tab": "Precio"})
             status[tk] = "ok"
-            time.sleep(0.25)
     log.info("  ok  ETFs: %d de %d", sum(1 for t in tickers if status.get(t) == "ok"), len(tickers))
     return metas, series, fund, status
