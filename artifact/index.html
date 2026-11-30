@@ -170,6 +170,27 @@ tr.row.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 .ct td.bst{color:var(--up);font-weight:600}
 .ct tr.medrow td{color:var(--accent2);font-weight:600;border-top:1px solid var(--line2);background:#0d1014}
 @media (max-width:1400px){.cin{grid-template-columns:1fr}.chk{grid-template-columns:1fr}.ffr{grid-template-columns:110px 1fr 120px}}
+.search #sugg{display:none;position:absolute;top:calc(100% + 6px);left:0;right:0;background:#11151a;border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 40px #0009;z-index:20;overflow:hidden}
+.sg{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center;padding:9px 14px;cursor:pointer;font-size:13px}
+.sg b{font:600 12px var(--mono);color:var(--accent)}.sg span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg i{font-style:normal;color:var(--faint);font-size:11px;white-space:nowrap}
+.sg:hover,.sg.act{background:#1b2028}
+.star{background:none;border:0;color:var(--faint);font-size:20px;cursor:pointer;line-height:1;padding:0 4px}.star.on,.star:hover{color:var(--accent)}
+.favd{font-style:normal;color:var(--accent);margin-right:4px;font-size:11px}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}
+.bdg{font-size:11.5px;padding:3px 10px;border-radius:999px;background:#1a1f27;border:1px solid var(--line2);color:var(--text)}
+.bdg.ok{background:#22c55e14;border-color:#22c55e55;color:#a7e9bf}.bdg.bad{background:#f0484814;border-color:#f0484855;color:#ffb3b3}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 4px}
+.kpi{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:2px}
+.kpi span{color:var(--faint);font-size:11px}.kpi b{font:600 20px var(--mono)}.kpi em{font-style:normal;color:var(--faint);font-size:11px}
+.kpi.pos{border-color:#22c55e66;background:linear-gradient(180deg,#22c55e12,transparent)}.kpi.pos b{color:var(--up)}
+.kpi.neg{border-color:#f0484866;background:linear-gradient(180deg,#f0484812,transparent)}.kpi.neg b{color:var(--down)}
+.kpi:last-child{cursor:pointer}
+.kpi.sk{height:66px;background:linear-gradient(90deg,#141920,#1b212a,#141920);background-size:200% 100%;animation:sk 1.2s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+#side>*{animation:fade .18s ease-out}@keyframes fade{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+.panel{box-shadow:0 1px 0 #ffffff06 inset}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){#side>*{animation:none}.kpi.sk{animation:none}}
 .empty{height:100%;display:grid;place-items:center;color:var(--faint);text-align:center;padding:40px}
 @media (max-width:1560px){.m-w{display:none}}
 @media (max-width:1100px){.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}main{height:auto;grid-template-columns:1fr}body{overflow:auto}.panel{max-height:70vh}#side{order:-1;max-height:none;scroll-margin-top:8px}}
@@ -185,6 +206,7 @@ tr.row.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input id="q" placeholder="Buscar indicador: SPX, cobre, tesoro, inflación…" autocomplete="off">
     <kbd>/</kbd>
+    <div id="sugg"></div>
   </div>
   <div class="stamp" id="stamp"><b></b><span>cargando…</span></div>
 </div>
@@ -205,9 +227,11 @@ tr.row.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fmt = (v, d=2) => v==null || isNaN(v) ? "—" : Number(v).toLocaleString("es-CL",{minimumFractionDigits:d,maximumFractionDigits:d});
+const fmt = (v, d=2) => v==null || isNaN(v) ? "—" : Number(v).toLocaleString("es-CL",{minimumFractionDigits:d,maximumFractionDigits:d}).replace(/^-(0[,.]?0*)$/,"$1");
 const KEY = ["SPX","UST10Y","DXY","USDCLP","GC","BTC"];
 const SCALE = {pct:{d1:2.5,w1:5,m1:8,ytd:20,y1:25}, abs:{d1:.1,w1:.25,m1:.4,ytd:1,y1:1.5}};
+let FAV = []; try { FAV = JSON.parse(localStorage.getItem("fav")||"[]"); } catch(e){ FAV = []; }
+const saveFav = () => { try { localStorage.setItem("fav", JSON.stringify(FAV)); } catch(e){} };
 let CAT = {}, ROWS = [], SUBS = {}, fund = {}, ALLIDS = [], SER = {}, SEL = null, FILTER = "Todo", VIEW = "tabla", HP = "d1", RANGE = "1A";
 const STUDIES = {mu:["Media",true], s1:["±1σ",true], s2:["±2σ",true], s3:["±3σ",false], ma20:["MM20",false], ma50:["MM50",false], ma200:["MM200",false], bb:["Bollinger",false], reg:["Tendencia",false]};
 const ON = Object.fromEntries(Object.entries(STUDIES).map(([k,v]) => [k, v[1]]));
@@ -264,7 +288,7 @@ function renderTiles(){
 }
 
 function renderBar(){
-  const cats = ["Todo", ...new Set(ROWS.map(r => r.cat))];
+  const cats = ["Todo", ...(FAV.length ? ["★ Favoritos"] : []), ...new Set(ROWS.map(r => r.cat))];
   const prevScroll = $("#bar .cats")?.scrollLeft || 0;
   $("#bar").innerHTML = `<div class="cats">` + cats.map(c => `<button class="chip${c===FILTER?" on":""}" data-c="${esc(c)}">${esc(c)}</button>`).join("") + `</div>`
     + `<div class="seg"><button data-v="tabla" class="${VIEW==="tabla"?"on":""}">Tabla</button><button data-v="mapa" class="${VIEW==="mapa"?"on":""}">Mapa de calor</button><button data-v="comp" class="${VIEW==="comp"?"on":""}">Comparables</button><button data-v="scr" class="${VIEW==="scr"?"on":""}">Screener</button></div>`;
@@ -274,7 +298,7 @@ function renderBar(){
 
 function visible(){
   const q = $("#q").value.trim().toLowerCase();
-  return ROWS.filter(r => (FILTER==="Todo" || r.cat===FILTER) && (!q || r.id.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.cat.toLowerCase().includes(q)));
+  return ROWS.filter(r => (FILTER==="Todo" || r.cat===FILTER || (FILTER==="★ Favoritos" && FAV.includes(r.id))) && (!q || r.id.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.cat.toLowerCase().includes(q)));
 }
 
 function render(){
@@ -301,7 +325,7 @@ function render(){
       const sp = `<td class="hide-s"><svg class="spark" viewBox="0 0 72 24"><path d="${sparkPath(ly,72,24)}" fill="none" stroke="${up?"var(--up)":"var(--down)"}" stroke-width="1.3"/></svg></td>`;
       const nm = r.group ? (fund[r.id]?.short || r.name) : r.name;
       html += `<tr class="row${r.id===SEL||SUBS[SEL]?.group===r.id?" sel":""}" data-id="${esc(r.id)}">
-        <td><span class="id">${esc(r.id)}</span><span class="nm">${esc(nm)} · ${esc(r.unit||"")}</span></td>
+        <td><span class="id">${FAV.includes(r.id)?'<i class="favd">★</i>':""}${esc(r.id)}</span><span class="nm">${esc(nm)} · ${esc(r.unit||"")}</span></td>
         <td class="num">${fmt(r.last, r.dec)}</td>
         <td><span class="pill" style="background:${tint(r.d1, scaleFor(r,"d1"))}">${chgTxt(r.d1, r)}</span></td>` + (etfv ? `
         <td class="num ${cls(r.ytd)}">${chgTxt(r.ytd, r)}</td>
@@ -369,8 +393,9 @@ async function chart(id){
   if (PANE !== "graf"){
     if (window.__ro) window.__ro.disconnect();
     const F0 = fund[grp] || {};
-    $("#side").innerHTML = `<div class="hd"><span class="tk">${esc(grp || id)}</span><h2>${esc(grp ? (F0.short || F0.name || grp) : m.name)}</h2><span class="meta">${esc(m.cat)}${F0.sector?" · "+esc(F0.sector):""}${F0.industry?" · "+esc(F0.industry):""}</span></div>${paneBar}<div id="pane"></div>`;
+    $("#side").innerHTML = `<div class="hd"><span class="tk">${esc(grp || id)}</span><h2>${esc(grp ? (F0.short || F0.name || grp) : m.name)}</h2><button class="star${FAV.includes(grp||id)?" on":""}" id="favbtn">${FAV.includes(grp||id)?"★":"☆"}</button><span class="meta">${esc(m.cat)}${F0.sector?" · "+esc(F0.sector):""}${F0.industry?" · "+esc(F0.industry):""}</span></div>${paneBar}<div id="pane"></div>`;
     $("#side").querySelectorAll("[data-pn]").forEach(b => b.onclick = () => { PANE = b.dataset.pn; chart(id); });
+    const fb0 = $("#favbtn"); if (fb0) fb0.onclick = () => { const k = grp || id; FAV = FAV.includes(k) ? FAV.filter(x=>x!==k) : [...FAV, k]; saveFav(); renderBar(); render(); chart(id); };
     renderPane(id); return;
   }
   const all = j.d.map((d,i) => [d, j.v[i]]).filter(p => p[1] != null);
@@ -400,8 +425,9 @@ async function chart(id){
   const fv = v => big0 ? big(v) : fmt(v, m.dec);
 
   $("#side").innerHTML = `
-    <div class="hd"><span class="tk">${esc(grp || id)}</span><h2>${esc(grp ? (F.short || F.name || head?.name || grp) : m.name)}</h2><span class="meta">${esc(m.cat)} · ${esc(m.src)}${m.code&&!grp?":"+esc(m.code):""}${F.sector?" · "+esc(F.sector):""}</span></div>
+    <div class="hd"><span class="tk">${esc(grp || id)}</span><h2>${esc(grp ? (F.short || F.name || head?.name || grp) : m.name)}</h2><button class="star${FAV.includes(grp||id)?" on":""}" id="favbtn" title="Agregar a favoritos">${FAV.includes(grp||id)?"★":"☆"}</button><span class="meta">${esc(m.cat)} · ${esc(m.src)}${m.code&&!grp?":"+esc(m.code):""}${F.sector?" · "+esc(F.sector):""}</span></div>
     ${paneBar}
+    ${grp && !F.etf ? `<div class="badges" id="badges"></div><div class="kpis" id="kpis"><div class="kpi sk"></div><div class="kpi sk"></div><div class="kpi sk"></div></div>` : ""}
     ${tabs.length > 1 ? `<div class="ctrl tabs">${tabs.map(t => `<button data-x="${esc(t.id)}" class="${t.id===id?"on":""}">${esc(t.tab)}</button>`).join("")}</div>` : ""}
     <div class="px"><span class="v">${fv(last)}</span>${m.unit==="x"?'<span class="meta">veces</span>':""}<span class="c ${cls(m.d1)}">${m.d1!=null?chgTxt(m.d1, m):""}</span><span class="meta">${esc(m.unit&&m.unit!=="x"?m.unit+" · ":"")}al ${pts[n-1][0]}</span></div>
     <div class="ctrl">${Object.keys(RANGES).map(r => `<button data-r="${r}" class="${r===RANGE?"on":""}">${r}</button>`).join("")}</div>
@@ -428,6 +454,8 @@ async function chart(id){
 
   const S = $("#side");
   S.querySelectorAll("[data-pn]").forEach(b => b.onclick = () => { PANE = b.dataset.pn; chart(id); });
+  const fb = $("#favbtn"); if (fb) fb.onclick = () => { const k = grp || id; FAV = FAV.includes(k) ? FAV.filter(x=>x!==k) : [...FAV, k]; saveFav(); renderBar(); render(); chart(id); };
+  if (grp && !F.etf) headerKpis(id);
   S.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { RANGE = b.dataset.r; chart(id); });
   S.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { ON[b.dataset.s] = !ON[b.dataset.s]; chart(id); });
   S.querySelectorAll("[data-x]").forEach(b => b.onclick = () => chart(b.dataset.x));
@@ -547,7 +575,7 @@ async function ctx(id){
   const ke = (rf + beta*5)/100;
   const roeRaw = nz(F.roe) ? F.roe : null, roe = nz(roeRaw) ? Math.min(roeRaw, 0.40) : null, payout = nz(F.payout) ? F.payout : null;
   const gs = nz(roe)&&nz(payout) ? roe*(1-Math.min(1,payout)) : null;
-  const gHist = nz(cagr(eps,5)) ? cagr(eps,5) : (nz(cagr(eps,0)) ? cagr(eps,0) : 0.10);
+  const gHist = Math.min(0.20, nz(cagr(eps,5)) ? cagr(eps,5) : (nz(cagr(eps,0)) ? cagr(eps,0) : 0.10));
   const gImpl = nz(roe)&&nz(payout) ? roe*(1-Math.min(1,payout)) : null;
   const payoutEff = nz(roe)&&roe>0 ? (nz(gImpl)&&gImpl<=Math.max(0,gHist) ? Math.min(1,payout) : Math.min(1, Math.max(0, 1-Math.max(0,gHist)/roe))) : payout;
   const niLast = lastOf(ni) ?? (nz(F.margin)&&nz(F.revenue) ? F.margin*F.revenue : null);
@@ -563,7 +591,7 @@ const pct = v => v/100;
 function money(v, d=2){ return nz(v) ? fmt(v,d) : "—"; }
 
 const CALCS = {
-  per: { t:"Valor por múltiplo PER", ref:"p. 97–113", f:c=>[["eps","BPA a usar (último, ajustado o proyectado)",c.eps0],["per","PER a aplicar",c.pe5??c.peAll??c.pe0,"x"],["cash","Caja neta por acción (+) / deuda (−)",0],["p","Precio actual",c.price]],
+  per: { t:"Valor por múltiplo PER", ref:"p. 97–113", f:c=>[["eps","BPA a usar (último, ajustado o proyectado)",c.eps0],["per","PER a aplicar (menor entre media 5 años e histórica, máx. 30x)",Math.min(30, ...[c.pe5,c.peAll,c.pe0].filter(x=>nz(x)&&x>0)),"x"],["cash","Caja neta por acción (+) / deuda (−)",0],["p","Precio actual",c.price]],
     val:v=>v.per*v.eps+(v.cash||0),
     out:(v,c)=>{ const V=v.per*v.eps+(v.cash||0); const opts=[["PER actual",c.pe0],["PER medio 5 años",c.pe5],["PER medio 10 años",c.pe10],["PER medio histórico",c.peAll],["PER forward",c.F.fpe]].filter(o=>nz(o[1]));
       return R("Valor por acción = PER × BPA", money(V))+MS(V,v.p)+`<table class="mini"><tr><th>Con…</th><th>PER</th><th>Valor</th><th>Margen</th></tr>${opts.map(([l,p])=>{const w=p*v.eps+(v.cash||0);return `<tr><td>${l}</td><td>${X1(p)}</td><td>${money(w)}</td><td class="${w>=v.p?"up":"down"}">${P1(w/v.p-1)}</td></tr>`;}).join("")}</table>`; } },
@@ -576,7 +604,7 @@ const CALCS = {
       const roes=[5,10,15,20,25], gs=[0,2,3,4,5];
       const tbl=`<table class="mini mat"><tr><th>g \\ ROE</th>${roes.map(x=>`<th>${x}%</th>`).join("")}</tr>${gs.map(gg=>`<tr><td>${gg}%</td>${roes.map(rr=>{const q=(1-gg/rr)/(k-gg/100);return `<td class="${rr/100<k?"down":""}">${nz(q)&&q>0?fmt(q,0)+"x":"0x"}</td>`;}).join("")}</tr>`).join("")}</table><div class="note">iPER según ROE y g con Ke = ${fmt(v.ke,1)}%. En rojo, ROE &lt; Ke: crecer destruye valor.</div>`;
       return R("Payout necesario = 1 − g/ROE",P1(1-g/r))+R("iPER = (1 − g/ROE) / (Ke − g)",X1(ip))+R("Valor = iPER × BPA",money(V))+MS(V,v.p)+tbl; } },
-  gain5: { t:"Ganancia esperada: Mov. PER + Mov. BPA", ref:"p. 138, 160–170", f:c=>[["pe","PER actual",c.pe0,"x"],["ip","PER al final (iPER / PER normal)",c.pe5??15,"x"],["g","Crecimiento anual del BPA",(c.epsC5??c.gs??0.05)*100,"%"],["n","Años",5],["o","Otros (dividendos, caja…) acumulado",nz(c.dy)?c.dy*100*5:0,"%"]],
+  gain5: { t:"Ganancia esperada: Mov. PER + Mov. BPA", ref:"p. 138, 160–170", f:c=>[["pe","PER actual",c.pe0,"x"],["ip","PER al final (iPER / PER normal)",Math.min(30,c.pe5??15),"x"],["g","Crecimiento anual del BPA",Math.min(15,Math.max(0,(c.epsC5??c.gs??0.05)*100)),"%"],["n","Años",5],["o","Otros (dividendos, caja…) acumulado",nz(c.dy)?c.dy*100*5:0,"%"]],
     out:v=>{ const pg=v.ip/v.pe-1, eg=Math.pow(1+pct(v.g),v.n)-1, tot=(1+pg)*(1+eg)*(1+pct(v.o))-1, irr=Math.pow(1+tot,1/v.n)-1;
       return R("Mov. PER = PER final / PER hoy − 1",P1(pg),pg>=0?"up":"down")+R("Mov. BPA = (1+g)^n − 1",P1(eg),eg>=0?"up":"down")+R("Otros",P1(pct(v.o)))+R("Ganancia total",P1(tot),tot>=0?"up":"down")+R("Rentabilidad anual (TIR)",P1(irr),irr>=0?"up":"down"); } },
   comp: { t:"Compounder: PER de equilibrio (dividendos a 10 años + valor terminal)", ref:"p. 171–177", ex:"El payout de Yahoo solo cuenta dividendos. Si con él la empresa crecería más que su BPA histórico (porque devuelve caja con recompras), se usa el payout total implícito: 1 − crecimiento histórico / ROE.", f:c=>[["roe","ROE",nz(c.roe)?c.roe*100:20,"%"],["po","Payout total (dividendos + recompras)",nz(c.payoutEff)?c.payoutEff*100:40,"%"],["ke","Ke",Math.max(8,c.ke*100),"%"],["g","g largo plazo",3,"%"],["pe","PER actual",c.pe0,"x"],["n","Años explícitos",10]],
@@ -585,7 +613,7 @@ const CALCS = {
     out:(v,c)=>{ const q=CALCS.comp.calc(v), gain=q.eq/v.pe-1; const pick=q.rows.filter(r=>[1,2,3,5,10,v.n].includes(r[0]));
       return R("Reinversión = ROE × (1 − payout)",P1(q.re))+R("Valor terminal = BPA(n) / (Ke − g)",X1(q.tv))+R("PER de equilibrio",X1(q.eq))+R("Ganancia vs PER actual",P1(gain),gain>=0?"up":"down")+(nz(c.eps0)?R("Valor por acción = PER eq. × BPA",money(q.eq*c.eps0)):"")
         +`<table class="mini"><tr><th>Año</th><th>Factor dto.</th><th>BPA</th><th>Dividendo</th></tr>${pick.map(r=>`<tr><td>${r[0]}</td><td>${fmt(r[1],2)}</td><td>${fmt(r[2],2)}</td><td>${fmt(r[3],2)}</td></tr>`).join("")}</table>`; } },
-  proy: { t:"Precio y rentabilidad a n años", ref:"p. 114, 149; caso 3", f:c=>[["p","Precio hoy",c.price],["eps","BPA hoy",c.eps0],["g","Crecimiento anual BPA",(c.epsC5??c.gs??0.05)*100,"%"],["n","Años",10],["pf","PER al final",c.pe5??12,"x"],["dy","Dividend yield",nz(c.dy)?c.dy*100:0,"%"]],
+  proy: { t:"Precio y rentabilidad a n años", ref:"p. 114, 149; caso 3", f:c=>[["p","Precio hoy",c.price],["eps","BPA hoy",c.eps0],["g","Crecimiento anual BPA",Math.min(15,Math.max(0,(c.epsC5??c.gs??0.05)*100)),"%"],["n","Años",10],["pf","PER al final",Math.min(30,c.pe5??12),"x"],["dy","Dividend yield",nz(c.dy)?c.dy*100:0,"%"]],
     out:v=>{ const en=v.eps*Math.pow(1+pct(v.g),v.n), pn=v.pf*en, tot=pn/v.p-1, an=Math.pow(pn/v.p,1/v.n)-1;
       return R("PER implícito hoy",X1(v.p/v.eps))+R("BPA en n años",money(en))+R("Precio en n años = PER × BPA",money(pn))+R("Rentabilidad total (sin dividendos)",P1(tot),tot>=0?"up":"down")+R("Rentabilidad anual (precio)",P1(an),an>=0?"up":"down")+R("Rentabilidad anual aprox. con dividendos",P1(an+pct(v.dy)),an+pct(v.dy)>=0?"up":"down"); } },
   roevc: { t:"Valor por ROE y valor contable (P/VC justo)", ref:"p. 183, 194–195", f:c=>[["vc","Valor contable por acción",c.F.bvps],["roe","ROE",nz(c.roe)?c.roe*100:10,"%"],["ke","Ke",c.ke*100,"%"],["g","g",2,"%"],["p","Precio actual",c.price]],
@@ -611,7 +639,7 @@ const CALCS = {
       let h=R("Ventas = unidades × precio",money(sales,0)+" M")+R("EBIT = unidades × (precio − coste)",money(ebit,0)+" M")+R("Beneficio neto normalizado",money(ni,0)+" M")+R("Valor del equity = PER × Bº + caja",money(ve,0)+" M")+(nz(v.mc)?R("Margen de seguridad vs capitalización",P1(ve/v.mc-1),ve>=v.mc?"up":"down")+R("PER actual sobre Bº normalizado",X1(v.mc/ni)):"");
       if (nz(v.capex)&&nz(v.roi)){ const e=v.capex*pct(v.roi); h+=R("EBIT requerido = inversión × rentabilidad",money(e,1)+" M"); if(nz(v.mop)) h+=R("Ventas requeridas = EBIT / margen",money(e/pct(v.mop),1)+" M"); }
       return h; } },
-  caso2: { t:"Proyección a 5 años (¿qué empresa compro?)", ref:"caso 2", f:c=>{ const dep=nz(c.ebitda)&&nz(c.ebit)?c.ebitda-c.ebit:null; return [["v","Ventas actuales (millones)",M(c.F.revenue)],["g","Crecimiento anual de ventas",(c.revC??(nz(c.F.rev_growth)?c.F.rev_growth:0.05))*100,"%"],["me","Margen EBITDA actual",nz(c.ebitda)&&nz(c.F.revenue)?c.ebitda/c.F.revenue*100:NaN,"%"],["mej","Mejora total del margen EBITDA",100,"pb"],["dep","Depreciación actual (millones)",M(dep)],["ebit","EBIT actual (millones)",M(c.ebit)],["ni","Beneficio neto actual (millones)",M(c.niLast)],["per","PER objetivo a 5 años",18,"x"],["mc","Capitalización actual (millones)",M(c.F.mcap)],["sh","Acciones (millones)",M(c.shares)],["p","Precio actual",c.price]]; },
+  caso2: { t:"Proyección a 5 años (¿qué empresa compro?)", ref:"caso 2", f:c=>{ const dep=nz(c.ebitda)&&nz(c.ebit)?c.ebitda-c.ebit:null; return [["v","Ventas actuales (millones)",M(c.F.revenue)],["g","Crecimiento anual de ventas (máx. 15% por defecto)",Math.min(15,Math.max(-5,(c.revC??(nz(c.F.rev_growth)?c.F.rev_growth:0.05))*100)),"%"],["me","Margen EBITDA actual",nz(c.ebitda)&&nz(c.F.revenue)?c.ebitda/c.F.revenue*100:NaN,"%"],["mej","Mejora total del margen EBITDA",100,"pb"],["dep","Depreciación actual (millones)",M(dep)],["ebit","EBIT actual (millones)",M(c.ebit)],["ni","Beneficio neto actual (millones)",M(c.niLast)],["per","PER objetivo a 5 años",18,"x"],["mc","Capitalización actual (millones)",M(c.F.mcap)],["sh","Acciones (millones)",M(c.shares)],["p","Precio actual",c.price]]; },
     val:v=>CALCS.caso2.calc(v).tp,
     calc:v=>{ const s5=v.v*Math.pow(1+pct(v.g),5), e5=s5*(pct(v.me)+v.mej/1e4), d5=v.dep*s5/v.v, eb5=e5-d5, n5=v.ni*eb5/v.ebit, mc5=v.per*n5; return {s5,e5,d5,eb5,n5,mc5,tp:mc5/v.sh}; },
     out:v=>{ const q=CALCS.caso2.calc(v), an=Math.pow(q.mc5/v.mc,1/5)-1;
@@ -627,6 +655,23 @@ const CALCS = {
 const PANES_STOCK = [["graf","Gráfico"],["val","Valoración"],["cal","Calidad"],["ries","Riesgo"],["calc","Calculadoras"]];
 const PANES_OTHER = [["graf","Gráfico"],["ries","Riesgo"],["calc","Calculadoras"]];
 const PANES_ETF = [["graf","Gráfico"],["etf","Ficha del ETF"],["ries","Riesgo"],["calc","Calculadoras"]];
+const APPLIES = {
+  per: c => nz(c.eps0)&&c.eps0>0 || "BPA negativo",
+  evebitda: c => nz(c.ebitda)&&c.ebitda>0&&nz(c.nd) || "sin EBITDA o deuda neta",
+  iper: c => nz(c.F.roe)&&c.F.roe>0&&c.F.roe<0.6 || "ROE negativo o distorsionado (recompras)",
+  comp: c => nz(c.F.roe)&&c.F.roe>0&&nz(c.eps0)&&c.eps0>0 || "ROE o BPA negativos",
+  gain5: () => true, proy: () => true,
+  roevc: c => nz(c.F.pb)&&c.F.pb<10&&nz(c.F.roe)&&c.F.roe>0&&c.F.roe<0.6 || "patrimonio contable poco representativo (P/VL alto o ROE distorsionado)",
+  eva: c => nz(c.nd)&&nz(c.F.bvps)&&c.F.bvps>0 || "sin capital empleado",
+  gordon: c => nz(c.dy)&&c.dy>=0.02 || "dividend yield < 2%: el modelo de dividendos no aplica",
+  caso2: c => nz(c.F.revenue)&&nz(c.ebit)&&c.ebit>0&&nz(c.niLast)&&c.niLast>0 || "EBIT o beneficio negativos",
+};
+const applies = (k,c) => { try { const r = (APPLIES[k]||(()=>true))(c); return r === true ? true : String(r); } catch(e){ return "datos insuficientes"; } };
+const defaults = (k,c) => Object.fromEntries(CALCS[k].f(c).map(([kk,,d]) => [kk, nz(d) ? +d : (typeof d==="string"?d:NaN)]));
+function quickValue(c){
+  const vals = VAL_SET.filter(k => CALCS[k].val && applies(k,c) === true).map(k => { try { return CALCS[k].val(defaults(k,c), c); } catch(e){ return NaN; } }).filter(v => nz(v) && v > 0).sort((a,b)=>a-b);
+  return vals.length ? vals[Math.floor(vals.length/2)] : null;
+}
 const VAL_SET = ["per","evebitda","iper","comp","gain5","proy","roevc","eva","gordon","caso2"];
 const CALC_SET = ["capm","wacc","normal","apal","sop","gordon","iper","proy","gain5"];
 
@@ -642,15 +687,29 @@ function bindCalcs(root, c){ root.querySelectorAll(".calc").forEach(sec => { rec
 
 function summary(c){
   const box = $("#vsum"); if (!box) return;
-  const items = VAL_SET.filter(k => CALCS[k].val).map(k => { const sec = document.querySelector(`.calc[data-cid="${k}"]`); let v = NaN; try { v = sec ? CALCS[k].val(readVals(sec), c) : NaN; } catch(e){} return [CALCS[k].t.split(":")[0].split("(")[0].trim(), v]; }).filter(x => nz(x[1]) && x[1] > 0);
+  const lab = k => CALCS[k].t.split(":")[0].split("(")[0].trim();
+  const excl = VAL_SET.filter(k => CALCS[k].val && applies(k,c) !== true).map(k => [lab(k), applies(k,c)]);
+  const items = VAL_SET.filter(k => CALCS[k].val && applies(k,c) === true).map(k => { const sec = document.querySelector(`.calc[data-cid="${k}"]`); let v = NaN; try { v = sec ? CALCS[k].val(readVals(sec), c) : NaN; } catch(e){} return [lab(k), v]; }).filter(x => nz(x[1]) && x[1] > 0);
   if (!items.length || !nz(c.price)){ box.innerHTML = ""; return; }
   const mx = Math.min(Math.max(c.price, ...items.map(x=>x[1]))*1.1, c.price*3), px = c.price/mx*100;
   const med = items.map(x=>x[1]).sort((a,b)=>a-b)[Math.floor(items.length/2)];
   box.innerHTML = `<h3 class="fh">Resumen de valoración <span class="dim" style="font-weight:400">· valor por acción según cada método, con los supuestos de abajo</span></h3>
     <div class="ff">${items.map(([l,v]) => `<div class="ffr"><span>${esc(l)}</span><div class="ffb"><i style="width:${Math.min(100,v/mx*100)}%;background:${v>=c.price?"#22c55e":"#f04848"}"></i><u style="left:${px}%"></u></div><b class="${v>=c.price?"up":"down"}">${money(v)} · ${P1(v/c.price-1,0)}</b></div>`).join("")}</div>
-    <div class="note">Línea blanca: precio actual (${money(c.price)}). Mediana de métodos: <b>${money(med)}</b> → margen de seguridad <b class="${med>=c.price?"up":"down"}">${P1(med/c.price-1)}</b>. Modifica cualquier supuesto y el resumen se recalcula.</div>`;
+    <div class="note">Línea blanca: precio actual (${money(c.price)}). Mediana de métodos: <b>${money(med)}</b> → margen de seguridad <b class="${med>=c.price?"up":"down"}">${P1(med/c.price-1)}</b>. Modifica cualquier supuesto y el resumen se recalcula.</div>${excl.length?`<div class="note">No se usan en el resumen: ${excl.map(([l,w])=>`<b>${esc(l)}</b> (${esc(w)})`).join(" · ")}.</div>`:""}`;
 }
 
+async function headerKpis(id){
+  const c = await ctx(id); if (SEL !== id || !$("#kpis")) return;
+  const F = c.F, V = quickValue(c), P = c.price, ms = nz(V)&&nz(P) ? V/P-1 : null;
+  const lyn = lynchOf(F), cheap = nz(c.pe0)&&nz(c.pe5) ? (c.pe0 < c.pe5 ? ["Barata vs su PER medio","ok"] : ["Cara vs su PER medio","bad"]) : null;
+  const val = nz(F.roe) ? (F.roe > c.ke ? ["Crea valor (ROE > Ke)","ok"] : ["Destruye valor (ROE < Ke)","bad"]) : null;
+  const tags = [[lyn,""], val, cheap, F.sector ? [F.sector,""] : null, nz(F.next_earnings) || F.next_earnings ? ["Earnings "+F.next_earnings,""] : null].filter(Boolean);
+  $("#badges").innerHTML = tags.map(([t,k]) => `<span class="bdg ${k}">${esc(t)}</span>`).join("");
+  $("#kpis").innerHTML = `<div class="kpi"><span>Precio</span><b>${money(P)}</b><em>${esc(F.currency||"")}</em></div>
+    <div class="kpi"><span>Valor estimado</span><b>${money(V)}</b><em>mediana de métodos</em></div>
+    <div class="kpi ${nz(ms)?(ms>=0?"pos":"neg"):""}"><span>Margen de seguridad</span><b>${nz(ms)?(ms>0?"+":"")+fmt(ms*100,0)+"%":"—"}</b><em>${nz(ms)?(ms>=0.3?"amplio":ms>=0?"positivo":"negativo"):"sin datos"} · ver Valoración</em></div>`;
+  $("#kpis").querySelector(".kpi:last-child").onclick = () => { PANE = "val"; chart(id); };
+}
 /* ---- calidad ---- */
 function lynch(c){
   const s = c.eps; if (!s || !nz(c.eps0)) return ["Sin datos suficientes", "No hay historia de BPA para clasificar."];
@@ -770,14 +829,14 @@ function etfHTML(c){
 /* ---- comparables ---- */
 let CSORT = ["mcap", -1];
 const ECOLS = [["price","Precio",2],["aum","Patrimonio","big"],["expense","Gasto %",2],["yld","Yield","p"],["pe","PER",1],["beta","Beta 3A",2],["ytd","YTD %",1],["y1","1 año %",1],["ret3y","Media 3A","p"],["ret5y","Media 5A","p"]];
-const CCOLS = [["price","Precio",2],["mcap","Mkt cap","big"],["nd","Deuda neta","big"],["ev","EV","big"],["pb","P/VL",1],["ev_ebitda","EV/EBITDA",1],["pe","PER",1],["fpe","PER fwd",1],["dy","Div. %",2],["roa","ROA","p"],["roe","ROE","p"],["margin","Margen neto","p"],["nde","DN/EBITDA",1],["beta","Beta",2],["payout","Payout","p"]];
+const CCOLS = [["price","Precio",2],["mcap","Mkt cap USD","big"],["nd","Deuda neta USD","big"],["ev","EV USD","big"],["pb","P/VL",1],["ev_ebitda","EV/EBITDA",1],["pe","PER",1],["fpe","PER fwd",1],["dy","Div. %",2],["roa","ROA","p"],["roe","ROE","p"],["margin","Margen neto","p"],["nde","DN/EBITDA",1],["beta","Beta",2],["payout","Payout","p"]];
 const BEST = {roa:1, roe:1, margin:1, nde:-1, pe:-1, ev_ebitda:-1, pb:-1, dy:1, expense:-1, yld:1, ret3y:1, ret5y:1, aum:1};
 function compRows(){
   const ev = FILTER.startsWith("ETF");
   const stocks = ROWS.filter(r => r.group === r.id && !!(fund[r.id]||{}).etf === ev && ((FILTER.startsWith("Acciones")||ev) ? r.cat === FILTER : true));
   if (ev) return stocks.map(r => { const F = fund[r.id]||{}; return {etf:true, id:r.id, name:F.short||r.name, price:r.last, aum:F.aum, expense:F.expense, yld:F.yield, pe:F.pe, beta:F.beta, ytd:r.ytd, y1:r.y1, ret3y:F.ret3y, ret5y:F.ret5y}; });
   return stocks.map(r => { const F = fund[r.id] || {}; const nd = nz(F.debt)&&nz(F.cash) ? F.debt-F.cash : null; const eb = nz(F.ev)&&nz(F.ev_ebitda)&&F.ev_ebitda>0 ? F.ev/F.ev_ebitda : null;
-    return {mix: !!(F.fin_currency && F.currency && F.fin_currency!==F.currency), id:r.id, name:F.short||r.name, cat:r.cat, price:r.last, mcap:F.mcap, nd, ev:F.ev, pb:F.pb, ev_ebitda:F.ev_ebitda, pe:F.pe, fpe:F.fpe, dy:F.dy, roa:F.roa, roe:F.roe, margin:F.margin, nde: nz(nd)&&nz(eb)? nd/eb : null, beta:F.beta, payout:F.payout}; });
+    return {mix: !!(F.fin_currency && F.currency && F.fin_currency!==F.currency), id:r.id, name:F.short||r.name, cat:r.cat, price:r.last, mcap:usd(F.mcap,F.currency), nd:usd(nd,F.currency), ev:usd(F.ev,F.currency), pb:F.pb, ev_ebitda:F.ev_ebitda, pe:F.pe, fpe:F.fpe, dy:F.dy, roa:F.roa, roe:F.roe, margin:F.margin, nde: nz(nd)&&nz(eb)? nd/eb : null, beta:F.beta, payout:F.payout}; });
 }
 function renderComps(){
   const q = $("#q").value.trim().toLowerCase();
@@ -789,7 +848,7 @@ function renderComps(){
     if (nx && ny) return 0; if (nx) return 1; if (ny) return -1; return (x > y ? 1 : x < y ? -1 : 0) * (dir < 0 ? -1 : 1); });
   const cell = (v, t) => t==="big" ? big(v) : t==="p" ? P1(v) : fmt(v, t);
   const RAT = new Set(["pb","ev_ebitda","pe","fpe","roa","roe","margin","nde","payout","nd","ev"]);
-  const ok = (r,k) => !(r.mix && RAT.has(k));
+  const ok = (r,k) => !(r.mix && RAT.has(k)) && !odd(k, r[k]);
   const med = k => { const xs = rows.filter(r=>ok(r,k)).map(r=>r[k]).filter(nz).sort((a,b)=>a-b); return xs.length ? xs[Math.floor(xs.length/2)] : null; };
   const best = {}; Object.entries(BEST).forEach(([kk,d]) => { const xs = rows.filter(r=>nz(r[kk]) && ok(r,kk) && (kk!=="pe"||r[kk]>0)); if (xs.length) best[kk] = xs.reduce((a,b)=> (d>0 ? b[kk]>a[kk] : b[kk]<a[kk]) ? b : a).id; });
   $("#comp").innerHTML = `<div class="note" style="padding:10px 12px 0">Tabla de comparables (p. 99, 102). Haz clic en una columna para ordenar; en verde, el mejor de cada métrica. * Empresas que reportan en dólares y cotizan en pesos: Yahoo mezcla monedas en esos ratios, por eso quedan fuera de medianas y ranking. ${FILTER.startsWith("Acciones")?"":"Filtra por Acciones EE.UU. o Acciones Chile para comparar dentro de un mercado."}</div>
@@ -798,6 +857,10 @@ function renderComps(){
     <tr class="medrow"><td>Mediana</td>${COLS.map(([kk,,t])=>`<td class="num">${cell(med(kk),t)}</td>`).join("")}</tr></tbody></table></div>`;
 }
 
+const FXUSD = { CLP:"USDCLP" };
+function usd(v, cur){ if (!nz(v) || !cur || cur==="USD") return v; const r = ROWS.find(x => x.id === FXUSD[cur]); return r && nz(r.last) && r.last > 0 ? v / r.last : v; }
+const ODD = { pb:v=>v<0.05||v>200, ev_ebitda:v=>v<=0||v>200, ev:v=>v<0, roe:v=>Math.abs(v)>1.5, payout:v=>v>2||v<0, epsg:v=>Math.abs(v)>5, revg:v=>v>3, margin:v=>Math.abs(v)>1, opm:v=>Math.abs(v)>1, roeke:v=>Math.abs(v)>1.5, pe:v=>v>500, pevs5:v=>Math.abs(v)>5, msiper:v=>v>3, mscomp:v=>v>3, pereq:v=>v>80, iper:v=>v>80 };
+const odd = (k,v) => nz(v) && ODD[k] ? ODD[k](v) : false;
 /* ---- screener ---- */
 const SCR = { uni:"stk", filters:[], sort:"mcap", dir:-1, erp:5, g:3, preset:null };
 const RF = () => (ROWS.find(r=>r.id==="UST10Y")||{}).last ?? 4.5;
@@ -817,7 +880,7 @@ function derived(r){
   d.ke = ke; d.roeke = nz(F.roe) ? F.roe - ke : null;
   d.iper = nz(roe) && roe > 0 && ke > g ? Math.max(0,(1-g/roe)/(ke-g)) : null;
   d.msiper = nz(d.iper) && nz(F.eps) && F.eps > 0 && r.last ? d.iper*F.eps/r.last - 1 : null;
-  if (nz(roe) && nz(F.payout)){ const gh = nz(F.eps_cagr5) ? F.eps_cagr5 : (nz(F.eps_cagr) ? F.eps_cagr : 0.10); const po0=Math.min(1,Math.max(0,F.payout)); const po = roe*(1-po0) > Math.max(0,gh) ? Math.min(1,Math.max(0,1-Math.max(0,gh)/roe)) : po0; k=Math.max(0.08,ke), re=roe*(1-po); let pv=0; for(let t=1;t<=10;t++) pv+=Math.pow(1+re,t)*po/Math.pow(1+k,t); d.pereq = k>g ? pv + Math.pow(1+re,10)/(k-g)/Math.pow(1+k,10) : null;
+  if (nz(roe) && nz(F.payout)){ const gh = Math.min(0.20, nz(F.eps_cagr5) ? F.eps_cagr5 : (nz(F.eps_cagr) ? F.eps_cagr : 0.10)); const po0=Math.min(1,Math.max(0,F.payout)); const po = roe*(1-po0) > Math.max(0,gh) ? Math.min(1,Math.max(0,1-Math.max(0,gh)/roe)) : po0; k=Math.max(0.08,ke), re=roe*(1-po); let pv=0; for(let t=1;t<=10;t++) pv+=Math.pow(1+re,t)*po/Math.pow(1+k,t); d.pereq = k>g ? pv + Math.pow(1+re,10)/(k-g)/Math.pow(1+k,10) : null;
     d.mscomp = nz(d.pereq) && nz(F.pe) && F.pe > 0 ? d.pereq/F.pe - 1 : null; }
   const nd = nz(F.debt)&&nz(F.cash) ? F.debt-F.cash : null, eb = nz(F.ev)&&nz(F.ev_ebitda)&&F.ev_ebitda>0 ? F.ev/F.ev_ebitda : null;
   d.nde = nz(nd)&&nz(eb) ? nd/eb : null; d.fcfy = nz(F.fcf)&&nz(F.mcap) ? F.fcf/F.mcap : null;
@@ -829,7 +892,7 @@ function derived(r){
 // [clave, etiqueta, tipo: n número | p fracción→% | pp ya en % | b grande | c categoría, getter, para: s acciones | e ETF | a ambos, ratio de moneda]
 const MET = [
   ["price","Precio","n",(r)=>r.last,"a"], ["d1","Día %","pp",(r)=>r.d1,"a"], ["m1","1 mes %","pp",(r)=>r.m1,"a"], ["ytd","YTD %","pp",(r)=>r.ytd,"a"], ["y1","1 año %","pp",(r)=>r.y1,"a"], ["z1y","z-score 1 año","n",(r)=>r.z1y,"a"],
-  ["mcap","Market cap","b",(r,F)=>F.mcap,"s"], ["pe","PER","n",(r,F)=>F.pe,"s",1], ["fpe","PER forward","n",(r,F)=>F.fpe,"s",1], ["pe5","PER medio 5A","n",(r,F)=>F.pe5,"s"], ["pevs5","PER vs media 5A","p",(r,F,d)=>d.pevs5,"s"], ["peAll","PER medio histórico","n",(r,F)=>F.peAll,"s"],
+  ["mcap","Market cap (USD)","b",(r,F)=>usd(F.mcap,F.currency),"s"], ["pe","PER","n",(r,F)=>F.pe,"s",1], ["fpe","PER forward","n",(r,F)=>F.fpe,"s",1], ["pe5","PER medio 5A","n",(r,F)=>F.pe5,"s"], ["pevs5","PER vs media 5A","p",(r,F,d)=>d.pevs5,"s"], ["peAll","PER medio histórico","n",(r,F)=>F.peAll,"s"],
   ["peg","PEG","n",(r,F)=>F.peg,"s"], ["pb","P/VL","n",(r,F)=>F.pb,"s",1], ["ps","P/Ventas","n",(r,F)=>F.ps,"s",1], ["evebitda","EV/EBITDA","n",(r,F)=>F.ev_ebitda,"s",1],
   ["dy","Dividend yield %","pp",(r,F)=>F.dy,"s"], ["payout","Payout","p",(r,F)=>F.payout,"s",1], ["roe","ROE","p",(r,F)=>F.roe,"s"], ["roa","ROA","p",(r,F)=>F.roa,"s"], ["roeke","ROE − Ke","p",(r,F,d)=>d.roeke,"s"],
   ["margin","Margen neto","p",(r,F)=>F.margin,"s"], ["opm","Margen operativo","p",(r,F)=>F.op_margin,"s"], ["gm","Margen bruto","p",(r,F)=>F.gross_margin,"s"],
@@ -870,7 +933,7 @@ function renderScr(){
   const rows = scrUniverse().map(r => { const F = fund[r.id]||{}, d = derived(r); const v = {}; MET.forEach(m => { try { v[m[0]] = m[3](r,F,d); } catch(e){ v[m[0]] = null; } }); return {r, v, mix:d.mix}; });
   const pass = rows.filter(({v,mix}) => SCR.filters.every(f => { const m = MK[f.k]; if (!m) return true; const x = v[f.k];
     if (m[2]==="c") return f.op==="=" ? x===f.a : x!==f.a;
-    if (!nz(x) || (mix && m[5])) return false; const y = cmpVal(m,x), a = +f.a, b = +f.b;
+    if (!nz(x) || (mix && m[5]) || odd(f.k,x)) return false; const y = cmpVal(m,x), a = +f.a, b = +f.b;
     return f.op===">" ? y > a : f.op==="<" ? y < a : f.op==="entre" ? y >= Math.min(a,b) && y <= Math.max(a,b) : true; }));
   const sm = MK[SCR.sort];
   if (SCR.dir < 0) pass.sort((A,B)=>{ const a=A.v[SCR.sort], b=B.v[SCR.sort]; if (!nz(a)&&!nz(b)) return 0; if (!nz(a)) return 1; if (!nz(b)) return -1; return b>a?1:b<a?-1:0; });
@@ -888,7 +951,7 @@ function renderScr(){
       : `<select data-f="op">${[">","<","entre"].map(o=>`<option ${o===f.op?"selected":""}>${o}</option>`).join("")}</select><input data-f="a" type="number" step="any" value="${f.a??""}">${f.op==="entre"?`<span class="dim">y</span><input data-f="b" type="number" step="any" value="${f.b??""}">`:""}<em class="dim">${m[2]==="p"||m[2]==="pp"?"%":m[2]==="b"?"millones":""}</em>`}<button class="x" data-rm="${i}">×</button></div>`; }).join("")}</div>
     <div class="scrrow"><button class="chip" id="sadd">+ Agregar filtro</button>${SCR.filters.length?`<button class="chip" id="sclr">Limpiar</button>`:""}<span class="dim" style="margin-left:auto"><b style="color:var(--text)">${pass.length}</b> de ${rows.length} cumplen${pass.length>lim?` · mostrando ${lim}`:""}</span></div></div>
     <div class="scroll"><table class="ct"><thead><tr><th>#</th><th>Instrumento</th>${cols.map(k=>`<th data-sk="${k}" class="${k===SCR.sort?"on":""}">${esc(MK[k][1])}</th>`).join("")}</tr></thead><tbody>
-    ${pass.slice(0,lim).map(({r,v,mix},i)=>`<tr class="row${r.id===SEL||SUBS[SEL]?.group===r.id?" sel":""}" data-id="${esc(r.id)}"><td class="dim">${i+1}</td><td><span class="id">${esc(r.id)}</span><span class="nm">${esc((fund[r.id]||{}).short||r.name)}</span></td>${cols.map(k=>{ const m=MK[k], x=v[k]; const c = ["pp","p"].includes(m[2]) && ["d1","m1","ytd","y1","pevs5","roeke","msiper","mscomp","epsg","revg"].includes(k) ? cls(k==="pevs5"?-x:x) : ""; return `<td class="num ${c} ${mix&&m[5]?"dim":""}">${shown(m,x)}${mix&&m[5]&&nz(x)?"*":""}</td>`; }).join("")}</tr>`).join("")}
+    ${pass.slice(0,lim).map(({r,v,mix},i)=>`<tr class="row${r.id===SEL||SUBS[SEL]?.group===r.id?" sel":""}" data-id="${esc(r.id)}"><td class="dim">${i+1}</td><td><span class="id">${esc(r.id)}</span><span class="nm">${esc((fund[r.id]||{}).short||r.name)}</span></td>${cols.map(k=>{ const m=MK[k], x=v[k]; const c = ["pp","p"].includes(m[2]) && ["d1","m1","ytd","y1","pevs5","roeke","msiper","mscomp","epsg","revg"].includes(k) ? cls(k==="pevs5"?-x:x) : ""; const od = odd(k,x); return `<td class="num ${od?"":c} ${(mix&&m[5])||od?"dim":""}" ${od?'title="Dato atípico de Yahoo: no se usa en filtros"':""}>${shown(m,x)}${mix&&m[5]&&nz(x)?"*":""}${od?" ⚠":""}</td>`; }).join("")}</tr>`).join("")}
     </tbody></table></div>${pass.length?"":`<p class="dim" style="padding:20px">Ningún instrumento cumple todos los filtros.</p>`}`;
   const upd = () => { SCR.preset = null; renderScr(); };
   $("#suni").onchange = e => { SCR.uni = e.target.value; SCR.filters = SCR.filters.filter(f => { const m=MK[f.k]; return m && (SCR.uni==="etf" ? m[4]!=="s" : m[4]!=="e"); }); upd(); };
@@ -907,8 +970,18 @@ function renderScr(){
 }
 
 /* ---------- eventos ---------- */
-$("#q").addEventListener("input", render);
-$("#q").addEventListener("keydown", e => { if (e.key === "Enter"){ const r = visible(); if (r.length) chart(r[0].id); } if (e.key === "Escape"){ e.target.value=""; render(); } });
+function suggest(){
+  const q = $("#q").value.trim().toLowerCase(), box = $("#sugg");
+  if (!q){ box.style.display = "none"; return; }
+  const score = r => { const id = r.id.toLowerCase(), nm = ((fund[r.id]||{}).short || r.name || "").toLowerCase(); return id === q ? 0 : id.startsWith(q) ? 1 : nm.startsWith(q) ? 2 : id.includes(q) ? 3 : nm.includes(q) ? 4 : 9; };
+  const hits = ROWS.map(r => [score(r), r]).filter(x => x[0] < 9).sort((a,b) => a[0]-b[0] || a[1].id.length-b[1].id.length).slice(0, 8).map(x => x[1]);
+  box.innerHTML = hits.length ? hits.map((r,i) => `<div class="sg${i===0?" act":""}" data-id="${esc(r.id)}"><b>${esc(r.id)}</b><span>${esc((fund[r.id]||{}).short || r.name)}</span><i>${esc(r.cat)}</i></div>`).join("") : `<div class="sg dim">Sin resultados</div>`;
+  box.style.display = "block";
+}
+$("#q").addEventListener("input", () => { render(); suggest(); });
+$("#sugg").addEventListener("mousedown", e => { const d = e.target.closest("[data-id]"); if (d){ e.preventDefault(); $("#sugg").style.display="none"; PANE = "graf"; chart(d.dataset.id).then(toSide); } });
+$("#q").addEventListener("blur", () => setTimeout(() => $("#sugg").style.display = "none", 150));
+$("#q").addEventListener("keydown", e => { if (e.key === "Enter"){ const s0 = $("#sugg .sg[data-id]"); $("#sugg").style.display="none"; PANE = "graf"; if (s0) chart(s0.dataset.id).then(toSide); else { const r = visible(); if (r.length) chart(r[0].id).then(toSide); } } if (e.key === "Escape"){ e.target.value=""; render(); } });
 document.addEventListener("keydown", e => { if (e.key === "/" && document.activeElement !== $("#q")){ e.preventDefault(); $("#q").focus(); } });
 $("#bar").addEventListener("click", e => {
   const c = e.target.closest("[data-c]"), v = e.target.closest("[data-v]");
@@ -922,6 +995,7 @@ $("#list").addEventListener("click", e => {
 });
 const toSide = () => { if (window.innerWidth <= 1100) try { $("#side").scrollIntoView({behavior:"smooth", block:"start"}); } catch(e){} };
 $("#tiles").addEventListener("click", e => { const t = e.target.closest("[data-id]"); if (t){ PANE = "graf"; chart(t.dataset.id).then(toSide); } });
+window.__T = { rows:()=>ROWS, fund:()=>fund, derived, chart, setPane:v=>{ PANE=v; }, qv:async id=>{ const c=await ctx(id); return [c.price, quickValue(c)]; } };
 load().catch(err => { $("#stamp span").textContent = "Error cargando datos: " + err.message; });
 }
 </script>
