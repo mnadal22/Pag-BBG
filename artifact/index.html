@@ -781,11 +781,12 @@ function compRows(){
 }
 function renderComps(){
   const q = $("#q").value.trim().toLowerCase();
-  const isE = FILTER.startsWith("ETF"), COLS = isE ? ECOLS : COLS;
+  const isE = FILTER.startsWith("ETF"), COLS = isE ? ECOLS : CCOLS;
   if (isE && !["price","aum","expense","yld","pe","beta","ytd","y1","ret3y","ret5y","id"].includes(CSORT[0])) CSORT = ["aum",-1];
   if (!isE && ["aum","expense","yld","ytd","y1","ret3y","ret5y"].includes(CSORT[0])) CSORT = ["mcap",-1];
   let rows = compRows().filter(r => !q || r.id.toLowerCase().includes(q) || (r.name||"").toLowerCase().includes(q));
-  const [k, dir] = CSORT; rows.sort((a,b) => (nz(a[k])?a[k]:-Infinity*dir) < (nz(b[k])?b[k]:-Infinity*dir) ? dir : -dir);
+  const [k, dir] = CSORT; rows.sort((a,b) => { const x=a[k], y=b[k]; const nx = k==="id" ? false : !nz(x), ny = k==="id" ? false : !nz(y);
+    if (nx && ny) return 0; if (nx) return 1; if (ny) return -1; return (x > y ? 1 : x < y ? -1 : 0) * (dir < 0 ? -1 : 1); });
   const cell = (v, t) => t==="big" ? big(v) : t==="p" ? P1(v) : fmt(v, t);
   const RAT = new Set(["pb","ev_ebitda","pe","fpe","roa","roe","margin","nde","payout","nd","ev"]);
   const ok = (r,k) => !(r.mix && RAT.has(k));
@@ -916,7 +917,7 @@ $("#bar").addEventListener("click", e => {
 });
 $("#list").addEventListener("click", e => {
   const hp = e.target.closest("[data-hp]"); if (hp){ HP = hp.dataset.hp; render(); return; }
-  const th = e.target.closest("th[data-k]"); if (th){ const k = th.dataset.k; CSORT = [k, CSORT[0]===k ? -CSORT[1] : -1]; renderComps(); return; }
+  const th = e.target.closest("th[data-k]"); if (th){ const k = th.dataset.k; CSORT = [k, CSORT[0]===k ? -CSORT[1] : (["pe","fpe","pb","ev_ebitda","nde","expense","id"].includes(k) ? 1 : -1)]; renderComps(); return; }
   const t = e.target.closest("[data-id]"); if (t){ PANE = "graf"; chart(t.dataset.id).then(toSide); }
 });
 const toSide = () => { if (window.innerWidth <= 1100) try { $("#side").scrollIntoView({behavior:"smooth", block:"start"}); } catch(e){} };
