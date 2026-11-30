@@ -10,10 +10,10 @@ on:
   workflow_dispatch: {}        # botón "Run workflow" para correrlo a mano
   push:
     branches: [main]
-    paths: ["catalog/**", "ingest/**", "web/**", ".github/workflows/**"]
+    paths: ["catalog/**", "ingest/**", "web/**", "artifact/**", ".github/workflows/**"]
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -60,6 +60,15 @@ jobs:
           echo "window.API_URL='${API_URL}';" > site/config.js
 
       # Modo privado: el sitio queda como archivo descargable en la corrida (Actions → corrida → Artifacts)
+      - name: Empaquetar para la página de Claude
+        run: |
+          python -m ingest.bundle --src site/data --ui artifact/index.html --out artifact-out
+          cd artifact-out
+          git init -q -b artifact-data
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git add -A && git commit -qm "Datos $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" artifact-data
+
       - uses: actions/upload-artifact@v7
         with:
           name: sitio
