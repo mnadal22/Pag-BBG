@@ -45,11 +45,12 @@ button{font:inherit;color:inherit}
 .tile .c{font:500 12px var(--mono)}
 .tile svg{position:absolute;right:8px;bottom:8px;width:44%;height:30px;opacity:.9}
 /* filtros */
-.bar{display:flex;gap:8px;align-items:center;padding:12px 18px 10px;overflow-x:auto}
+.bar{display:flex;gap:12px;align-items:center;padding:12px 18px 10px}
+.cats{display:flex;gap:8px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 .chip{flex:none;background:transparent;border:1px solid var(--line2);border-radius:999px;padding:5px 12px;cursor:pointer;white-space:nowrap;color:var(--dim);transition:all .15s}
 .chip:hover{color:var(--text)}
 .chip.on{background:var(--accent);border-color:var(--accent);color:#111;font-weight:600}
-.seg{flex:none;margin-left:auto;display:flex;background:var(--panel2);border:1px solid var(--line2);border-radius:999px;padding:2px}
+.seg{flex:none;display:flex;background:var(--panel2);border:1px solid var(--line2);border-radius:999px;padding:2px}
 .seg button{border:0;background:transparent;padding:4px 12px;border-radius:999px;cursor:pointer;color:var(--dim)}
 .seg button.on{background:var(--line2);color:var(--text)}
 /* cuerpo */
@@ -172,6 +173,7 @@ tr.row.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 .empty{height:100%;display:grid;place-items:center;color:var(--faint);text-align:center;padding:40px}
 @media (max-width:1560px){.m-w{display:none}}
 @media (max-width:1100px){.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}main{height:auto;grid-template-columns:1fr}body{overflow:auto}.panel{max-height:70vh}#side{order:-1;max-height:none;scroll-margin-top:8px}}
+@media (max-width:760px){.bar{flex-direction:column-reverse;align-items:stretch;gap:8px}.bar>.seg{overflow-x:auto;justify-content:flex-start}}
 @media (max-width:600px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.top{flex-wrap:wrap}.stamp{margin-left:0}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.hide-s{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -263,8 +265,11 @@ function renderTiles(){
 
 function renderBar(){
   const cats = ["Todo", ...new Set(ROWS.map(r => r.cat))];
-  $("#bar").innerHTML = cats.map(c => `<button class="chip${c===FILTER?" on":""}" data-c="${esc(c)}">${esc(c)}</button>`).join("")
+  const prevScroll = $("#bar .cats")?.scrollLeft || 0;
+  $("#bar").innerHTML = `<div class="cats">` + cats.map(c => `<button class="chip${c===FILTER?" on":""}" data-c="${esc(c)}">${esc(c)}</button>`).join("") + `</div>`
     + `<div class="seg"><button data-v="tabla" class="${VIEW==="tabla"?"on":""}">Tabla</button><button data-v="mapa" class="${VIEW==="mapa"?"on":""}">Mapa de calor</button><button data-v="comp" class="${VIEW==="comp"?"on":""}">Comparables</button><button data-v="scr" class="${VIEW==="scr"?"on":""}">Screener</button></div>`;
+  const box = $("#bar .cats"), on = box && box.querySelector(".chip.on");
+  if (box){ box.scrollLeft = prevScroll; if (on && (on.offsetLeft < box.scrollLeft || on.offsetLeft + on.offsetWidth > box.scrollLeft + box.clientWidth)) box.scrollLeft = on.offsetLeft - 16; }
 }
 
 function visible(){
