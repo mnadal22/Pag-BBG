@@ -170,6 +170,7 @@ tr.row.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 .ct td.bst{color:var(--up);font-weight:600}
 .ct tr.medrow td{color:var(--accent2);font-weight:600;border-top:1px solid var(--line2);background:#0d1014}
 @media (max-width:1400px){.cin{grid-template-columns:1fr}.chk{grid-template-columns:1fr}.ffr{grid-template-columns:110px 1fr 120px}}
+#qx{display:none;background:none;border:0;color:var(--faint);font-size:18px;line-height:1;cursor:pointer;padding:0 6px}#qx:hover{color:var(--text)}
 .search #sugg{display:none;position:absolute;top:calc(100% + 6px);left:0;right:0;background:#11151a;border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 40px #0009;z-index:20;overflow:hidden}
 .sg{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center;padding:9px 14px;cursor:pointer;font-size:13px}
 .sg b{font:600 12px var(--mono);color:var(--accent)}.sg span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg i{font-style:normal;color:var(--faint);font-size:11px;white-space:nowrap}
@@ -205,6 +206,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   <div class="search">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input id="q" placeholder="Buscar indicador: SPX, cobre, tesoro, inflación…" autocomplete="off">
+    <button id="qx" title="Limpiar búsqueda (Esc)">×</button>
     <kbd>/</kbd>
     <div id="sugg"></div>
   </div>
@@ -970,7 +972,9 @@ function renderScr(){
 }
 
 /* ---------- eventos ---------- */
+function clearQ(){ $("#q").value = ""; $("#sugg").style.display = "none"; $("#qx").style.display = "none"; render(); }
 function suggest(){
+  $("#qx").style.display = $("#q").value ? "block" : "none";
   const q = $("#q").value.trim().toLowerCase(), box = $("#sugg");
   if (!q){ box.style.display = "none"; return; }
   const score = r => { const id = r.id.toLowerCase(), nm = ((fund[r.id]||{}).short || r.name || "").toLowerCase(); return id === q ? 0 : id.startsWith(q) ? 1 : nm.startsWith(q) ? 2 : id.includes(q) ? 3 : nm.includes(q) ? 4 : 9; };
@@ -979,9 +983,10 @@ function suggest(){
   box.style.display = "block";
 }
 $("#q").addEventListener("input", () => { render(); suggest(); });
-$("#sugg").addEventListener("mousedown", e => { const d = e.target.closest("[data-id]"); if (d){ e.preventDefault(); $("#sugg").style.display="none"; PANE = "graf"; chart(d.dataset.id).then(toSide); } });
+$("#sugg").addEventListener("mousedown", e => { const d = e.target.closest("[data-id]"); if (d){ e.preventDefault(); clearQ(); $("#q").blur(); PANE = "graf"; chart(d.dataset.id).then(toSide); } });
+$("#qx").addEventListener("mousedown", e => { e.preventDefault(); clearQ(); $("#q").focus(); });
 $("#q").addEventListener("blur", () => setTimeout(() => $("#sugg").style.display = "none", 150));
-$("#q").addEventListener("keydown", e => { if (e.key === "Enter"){ const s0 = $("#sugg .sg[data-id]"); $("#sugg").style.display="none"; PANE = "graf"; if (s0) chart(s0.dataset.id).then(toSide); else { const r = visible(); if (r.length) chart(r[0].id).then(toSide); } } if (e.key === "Escape"){ e.target.value=""; render(); } });
+$("#q").addEventListener("keydown", e => { if (e.key === "Enter"){ const s0 = $("#sugg .sg[data-id]"); $("#sugg").style.display="none"; PANE = "graf"; if (s0){ clearQ(); e.target.blur(); chart(s0.dataset.id).then(toSide); } else { const r = visible(); if (r.length) chart(r[0].id).then(toSide); } } if (e.key === "Escape") clearQ(); });
 document.addEventListener("keydown", e => { if (e.key === "/" && document.activeElement !== $("#q")){ e.preventDefault(); $("#q").focus(); } });
 $("#bar").addEventListener("click", e => {
   const c = e.target.closest("[data-c]"), v = e.target.closest("[data-v]");
