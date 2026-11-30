@@ -542,10 +542,13 @@ async function ctx(id){
   const ke = (rf + beta*5)/100;
   const roeRaw = nz(F.roe) ? F.roe : null, roe = nz(roeRaw) ? Math.min(roeRaw, 0.40) : null, payout = nz(F.payout) ? F.payout : null;
   const gs = nz(roe)&&nz(payout) ? roe*(1-Math.min(1,payout)) : null;
+  const gHist = nz(cagr(eps,5)) ? cagr(eps,5) : (nz(cagr(eps,0)) ? cagr(eps,0) : 0.10);
+  const gImpl = nz(roe)&&nz(payout) ? roe*(1-Math.min(1,payout)) : null;
+  const payoutEff = nz(roe)&&roe>0 ? (nz(gImpl)&&gImpl<=Math.max(0,gHist) ? Math.min(1,payout) : Math.min(1, Math.max(0, 1-Math.max(0,gHist)/roe))) : payout;
   const niLast = lastOf(ni) ?? (nz(F.margin)&&nz(F.revenue) ? F.margin*F.revenue : null);
   return { id, grp, m, F, P, pe, eps, rev, ni, price, eps0: nz(F.eps)?F.eps:lastOf(eps), pe0: nz(F.pe)?F.pe:lastOf(pe),
     pe5: meanSince(pe,5), pe10: meanSince(pe,10), peAll: meanSince(pe,99), epsC5: cagr(eps,5), epsCAll: cagr(eps,0), revC: cagr(rev,0),
-    ebitda, nd, ebit, shares, rf, beta, ke, roe, payout, gs, niLast, dy: nz(F.dy)?F.dy/100:null };
+    ebitda, nd, ebit, shares, rf, beta, ke, roe, payout, gs, niLast, dy: nz(F.dy)?F.dy/100:null, payoutEff, gHist };
 }
 
 /* ---- motor de calculadoras ---- */
@@ -559,7 +562,7 @@ const CALCS = {
     val:v=>v.per*v.eps+(v.cash||0),
     out:(v,c)=>{ const V=v.per*v.eps+(v.cash||0); const opts=[["PER actual",c.pe0],["PER medio 5 años",c.pe5],["PER medio 10 años",c.pe10],["PER medio histórico",c.peAll],["PER forward",c.F.fpe]].filter(o=>nz(o[1]));
       return R("Valor por acción = PER × BPA", money(V))+MS(V,v.p)+`<table class="mini"><tr><th>Con…</th><th>PER</th><th>Valor</th><th>Margen</th></tr>${opts.map(([l,p])=>{const w=p*v.eps+(v.cash||0);return `<tr><td>${l}</td><td>${X1(p)}</td><td>${money(w)}</td><td class="${w>=v.p?"up":"down"}">${P1(w/v.p-1)}</td></tr>`;}).join("")}</table>`; } },
-  evebitda: { t:"Valor por EV/EBITDA", ref:"p. 112", f:c=>[["ebitda","EBITDA (millones)",M(c.ebitda)],["mult","Múltiplo EV/EBITDA",c.F.ev_ebitda,"x"],["nd","Deuda neta (millones)",M(c.nd)],["sh","Acciones (millones)",M(c.shares)],["p","Precio actual",c.price]],
+  evebitda: { t:"Valor por EV/EBITDA", ref:"p. 112", f:c=>[["ebitda","EBITDA (millones)",M(c.ebitda)],["mult","Múltiplo EV/EBITDA (actual ajustado a su media de 5 años)",nz(c.F.ev_ebitda)&&nz(c.pe0)&&nz(c.pe5)&&c.pe0>0?c.F.ev_ebitda*c.pe5/c.pe0:c.F.ev_ebitda,"x"],["nd","Deuda neta (millones)",M(c.nd)],["sh","Acciones (millones)",M(c.shares)],["p","Precio actual",c.price]],
     val:v=>(v.mult*v.ebitda-v.nd)/v.sh,
     out:v=>{ const EV=v.mult*v.ebitda, Ve=EV-v.nd, ps=Ve/v.sh; return R("EV = múltiplo × EBITDA",money(EV,0)+" M")+R("Valor del equity = EV − deuda neta",money(Ve,0)+" M")+R("Valor por acción",money(ps))+MS(ps,v.p); } },
   iper: { t:"iPER · Gordon-Shapiro", ref:"p. 152–158", f:c=>[["roe","ROE sostenible",nz(c.roe)?c.roe*100:15,"%"],["g","Crecimiento a perpetuidad (g)",3,"%"],["ke","Coste del capital (Ke)",c.ke*100,"%"],["eps","BPA",c.eps0],["p","Precio actual",c.price]],
@@ -571,7 +574,7 @@ const CALCS = {
   gain5: { t:"Ganancia esperada: Mov. PER + Mov. BPA", ref:"p. 138, 160–170", f:c=>[["pe","PER actual",c.pe0,"x"],["ip","PER al final (iPER / PER normal)",c.pe5??15,"x"],["g","Crecimiento anual del BPA",(c.epsC5??c.gs??0.05)*100,"%"],["n","Años",5],["o","Otros (dividendos, caja…) acumulado",nz(c.dy)?c.dy*100*5:0,"%"]],
     out:v=>{ const pg=v.ip/v.pe-1, eg=Math.pow(1+pct(v.g),v.n)-1, tot=(1+pg)*(1+eg)*(1+pct(v.o))-1, irr=Math.pow(1+tot,1/v.n)-1;
       return R("Mov. PER = PER final / PER hoy − 1",P1(pg),pg>=0?"up":"down")+R("Mov. BPA = (1+g)^n − 1",P1(eg),eg>=0?"up":"down")+R("Otros",P1(pct(v.o)))+R("Ganancia total",P1(tot),tot>=0?"up":"down")+R("Rentabilidad anual (TIR)",P1(irr),irr>=0?"up":"down"); } },
-  comp: { t:"Compounder: PER de equilibrio (dividendos a 10 años + valor terminal)", ref:"p. 171–177", f:c=>[["roe","ROE",nz(c.roe)?c.roe*100:20,"%"],["po","Payout",nz(c.payout)?Math.min(100,c.payout*100):40,"%"],["ke","Ke",Math.max(8,c.ke*100),"%"],["g","g largo plazo",3,"%"],["pe","PER actual",c.pe0,"x"],["n","Años explícitos",10]],
+  comp: { t:"Compounder: PER de equilibrio (dividendos a 10 años + valor terminal)", ref:"p. 171–177", ex:"El payout de Yahoo solo cuenta dividendos. Si con él la empresa crecería más que su BPA histórico (porque devuelve caja con recompras), se usa el payout total implícito: 1 − crecimiento histórico / ROE.", f:c=>[["roe","ROE",nz(c.roe)?c.roe*100:20,"%"],["po","Payout total (dividendos + recompras)",nz(c.payoutEff)?c.payoutEff*100:40,"%"],["ke","Ke",Math.max(8,c.ke*100),"%"],["g","g largo plazo",3,"%"],["pe","PER actual",c.pe0,"x"],["n","Años explícitos",10]],
     calc:v=>{ const r=pct(v.roe),po=pct(v.po),k=pct(v.ke),g=pct(v.g),n=Math.round(v.n)||10,re=r*(1-po); let pv=0,rows=[]; for(let t=1;t<=n;t++){ const e=Math.pow(1+re,t), d=e*po, df=1/Math.pow(1+k,t); pv+=d*df; rows.push([t,df,e,d]); } const en=Math.pow(1+re,n), tv=k>g?en/(k-g):NaN, eq=pv+tv/Math.pow(1+k,n); return {re,rows,tv,eq,pv}; },
     val:(v,c)=>CALCS.comp.calc(v).eq*c.eps0,
     out:(v,c)=>{ const q=CALCS.comp.calc(v), gain=q.eq/v.pe-1; const pick=q.rows.filter(r=>[1,2,3,5,10,v.n].includes(r[0]));
@@ -808,7 +811,7 @@ function derived(r){
   d.ke = ke; d.roeke = nz(F.roe) ? F.roe - ke : null;
   d.iper = nz(roe) && roe > 0 && ke > g ? Math.max(0,(1-g/roe)/(ke-g)) : null;
   d.msiper = nz(d.iper) && nz(F.eps) && F.eps > 0 && r.last ? d.iper*F.eps/r.last - 1 : null;
-  if (nz(roe) && nz(F.payout)){ const po=Math.min(1,Math.max(0,F.payout)), k=Math.max(0.08,ke), re=roe*(1-po); let pv=0; for(let t=1;t<=10;t++) pv+=Math.pow(1+re,t)*po/Math.pow(1+k,t); d.pereq = k>g ? pv + Math.pow(1+re,10)/(k-g)/Math.pow(1+k,10) : null;
+  if (nz(roe) && nz(F.payout)){ const gh = nz(F.eps_cagr5) ? F.eps_cagr5 : (nz(F.eps_cagr) ? F.eps_cagr : 0.10); const po0=Math.min(1,Math.max(0,F.payout)); const po = roe*(1-po0) > Math.max(0,gh) ? Math.min(1,Math.max(0,1-Math.max(0,gh)/roe)) : po0; k=Math.max(0.08,ke), re=roe*(1-po); let pv=0; for(let t=1;t<=10;t++) pv+=Math.pow(1+re,t)*po/Math.pow(1+k,t); d.pereq = k>g ? pv + Math.pow(1+re,10)/(k-g)/Math.pow(1+k,10) : null;
     d.mscomp = nz(d.pereq) && nz(F.pe) && F.pe > 0 ? d.pereq/F.pe - 1 : null; }
   const nd = nz(F.debt)&&nz(F.cash) ? F.debt-F.cash : null, eb = nz(F.ev)&&nz(F.ev_ebitda)&&F.ev_ebitda>0 ? F.ev/F.ev_ebitda : null;
   d.nde = nz(nd)&&nz(eb) ? nd/eb : null; d.fcfy = nz(F.fcf)&&nz(F.mcap) ? F.fcf/F.mcap : null;
