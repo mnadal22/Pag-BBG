@@ -858,14 +858,17 @@ function renderComps(){
   const ok = (r,k) => !(r.mix && RAT.has(k)) && !odd(k, r[k]);
   const med = k => { const xs = rows.filter(r=>ok(r,k)).map(r=>r[k]).filter(nz).sort((a,b)=>a-b); return xs.length ? xs[Math.floor(xs.length/2)] : null; };
   const best = {}; Object.entries(BEST).forEach(([kk,d]) => { const xs = rows.filter(r=>nz(r[kk]) && ok(r,kk) && (kk!=="pe"||r[kk]>0)); if (xs.length) best[kk] = xs.reduce((a,b)=> (d>0 ? b[kk]>a[kk] : b[kk]<a[kk]) ? b : a).id; });
-  $("#comp").innerHTML = `<div class="note" style="padding:10px 12px 0">Tabla de comparables (p. 99, 102). Haz clic en una columna para ordenar; en verde, el mejor de cada métrica. * Empresas que reportan en dólares y cotizan en pesos: Yahoo mezcla monedas en esos ratios, por eso quedan fuera de medianas y ranking. ${FILTER.startsWith("Acciones")?"":"Filtra por Acciones EE.UU. o Acciones Chile para comparar dentro de un mercado."}</div>
+  $("#comp").innerHTML = `<div class="note" style="padding:10px 12px 0">Tabla de comparables (p. 99, 102). Haz clic en una columna para ordenar; en verde, el mejor de cada métrica. * Empresas que reportan en dólares y cotizan en pesos: Yahoo mezcla monedas en esos ratios, por eso quedan fuera de medianas y ranking. ${FILTER.startsWith("Acciones")?"":"Filtra por una categoría de acciones (EE.UU., Chile, Eurozona, Reino Unido, Suiza y nórdicos) para comparar dentro de un mercado. Market cap, deuda y EV van en USD."}</div>
     <div class="scroll"><table class="ct"><thead><tr><th data-k="id">Acción</th>${COLS.map(([kk,l])=>`<th data-k="${kk}" class="${kk===k?"on":""}">${l}${kk===k?(dir<0?" ↓":" ↑"):""}</th>`).join("")}</tr></thead><tbody>
     ${rows.map(r=>`<tr class="row${r.id===SEL||SUBS[SEL]?.group===r.id?" sel":""}" data-id="${esc(r.id)}"><td><span class="id">${esc(r.id)}</span><span class="nm">${esc(r.name)}</span></td>${COLS.map(([kk,,t])=>`<td class="num ${best[kk]===r.id?"bst":""} ${ok(r,kk)?"":"dim"}">${cell(r[kk],t)}${ok(r,kk)||!nz(r[kk])?"":"*"}</td>`).join("")}</tr>`).join("")}
     <tr class="medrow"><td>Mediana</td>${COLS.map(([kk,,t])=>`<td class="num">${cell(med(kk),t)}</td>`).join("")}</tr></tbody></table></div>`;
 }
 
-const FXUSD = { CLP:"USDCLP" };
-function usd(v, cur){ if (!nz(v) || !cur || cur==="USD") return v; const r = ROWS.find(x => x.id === FXUSD[cur]); return r && nz(r.last) && r.last > 0 ? v / r.last : v; }
+const EUCATS = ["Acciones Eurozona","Acciones Reino Unido","Acciones Suiza y nórdicos"];
+// [serie, 1 = USD por unidad (multiplica) | -1 = unidades por USD (divide)]
+const FXUSD = { CLP:["USDCLP",-1], EUR:["EURUSD",1], GBP:["GBPUSD",1], GBp:["GBPUSD",0.01], CHF:["USDCHF",-1], SEK:["USDSEK",-1], DKK:["USDDKK",-1], NOK:["USDNOK",-1], JPY:["USDJPY",-1], BRL:["USDBRL",-1], MXN:["USDMXN",-1] };
+function usd(v, cur){ if (!nz(v) || !cur || cur==="USD" || !FXUSD[cur]) return v; const [id, k] = FXUSD[cur], r = ROWS.find(x => x.id === id);
+  if (!r || !nz(r.last) || r.last <= 0) return null; return k < 0 ? v / r.last : v * r.last * k; }
 const ODD = { pb:v=>v<0.05||v>200, ev_ebitda:v=>v<=0||v>200, ev:v=>v<0, roe:v=>Math.abs(v)>1.5, payout:v=>v>2||v<0, epsg:v=>Math.abs(v)>5, revg:v=>v>3, margin:v=>Math.abs(v)>1, opm:v=>Math.abs(v)>1, roeke:v=>Math.abs(v)>1.5, pe:v=>v>500, pevs5:v=>Math.abs(v)>5, msiper:v=>v>3, mscomp:v=>v>3, pereq:v=>v>80, iper:v=>v>80 };
 const odd = (k,v) => nz(v) && ODD[k] ? ODD[k](v) : false;
 /* ---- screener ---- */
@@ -928,14 +931,15 @@ function scrUniverse(){
   if (SCR.uni === "etf") return all.filter(r => (fund[r.id]||{}).etf);
   if (SCR.uni === "all") return ROWS;
   const st = all.filter(r => !(fund[r.id]||{}).etf);
-  return SCR.uni === "stk" ? st : st.filter(r => r.cat === SCR.uni);
+  return SCR.uni === "stk" ? st : SCR.uni === "eu" ? st.filter(r => EUCATS.includes(r.cat)) : st.filter(r => r.cat === SCR.uni);
 }
 const shown = (m,v) => { if (!nz(v) && m[2]!=="c") return "—"; return m[2]==="p" ? P1(v) : m[2]==="pp" ? fmt(v,2)+"%" : m[2]==="b" ? big(v) : m[2]==="c" ? esc(v) : fmt(v, Math.abs(v)<10?2:1); };
 const cmpVal = (m,v) => m[2]==="p" ? v*100 : m[2]==="b" ? v/1e6 : v;
 function renderScr(){
   const box = $("#scr"); const ks = MET.filter(m => SCR.uni==="etf" ? m[4]!=="s" : m[4]!=="e");
   const opt = k => ks.map(m=>`<option value="${m[0]}" ${m[0]===k?"selected":""}>${esc(m[1])}</option>`).join("");
-  const unis = [["stk","Todas las acciones"],["Acciones EE.UU.","Acciones EE.UU."],["Acciones Chile","Acciones Chile"],["etf","ETFs"],["all","Todo el monitor"]];
+  const scats = [...new Set(ROWS.filter(r => r.group === r.id && !(fund[r.id]||{}).etf).map(r => r.cat))];
+  const unis = [["stk","Todas las acciones"], ...(scats.some(c => EUCATS.includes(c)) ? [["eu","Europa (todas)"]] : []), ...scats.map(c => [c,c]), ["etf","ETFs"], ["all","Todo el monitor"]];
   // calcular
   const rows = scrUniverse().map(r => { const F = fund[r.id]||{}, d = derived(r); const v = {}; MET.forEach(m => { try { v[m[0]] = m[3](r,F,d); } catch(e){ v[m[0]] = null; } }); return {r, v, mix:d.mix}; });
   const pass = rows.filter(({v,mix}) => SCR.filters.every(f => { const m = MK[f.k]; if (!m) return true; const x = v[f.k];

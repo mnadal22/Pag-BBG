@@ -123,6 +123,22 @@ def stock(ticker: str, start: str) -> tuple[dict, dict[str, pd.Series]]:
     except Exception as e:  # noqa: BLE001
         log.info("    info no disponible: %s", e)
 
+    # Bolsa de Londres: Yahoo cotiza en peniques (GBp). Se pasa todo a libras para que precio, UPA y PER cuadren.
+    if info.get("currency") in ("GBp", "GBX"):
+        close = close / 100.0
+        out[ticker] = close
+        info["currency"] = "GBP"
+        info["px_scale"] = 0.01
+        for k in ("hi52", "lo52", "target"):
+            if isinstance(info.get(k), float):
+                info[k] = info[k] / 100.0
+        if info.get("shares"):
+            info["mcap"] = float(close.iloc[-1]) * info["shares"]
+        if isinstance(info.get("bvps"), float) and info["bvps"] > 0:
+            info["pb"] = float(close.iloc[-1]) / info["bvps"]
+        if isinstance(info.get("eps"), float) and info["eps"] > 0:
+            info["pe"] = float(close.iloc[-1]) / info["eps"]
+
     same_ccy = not info.get("fin_currency") or not info.get("currency") or info["fin_currency"] == info["currency"]
 
     # Capitalización: precio × acciones (histórico si existe; si no, acciones actuales)

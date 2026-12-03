@@ -135,6 +135,34 @@ def main(argv=None) -> int:
         if mode == "cache" and cache.exists():
             log.info("Fundamentals: usando caché del día (%s)", cache)
             f_metas, f_series, fund, f_status = pickle.loads(cache.read_bytes())
+            # Refresca los precios de acciones y ETF (y su market cap y PER) sin volver a pedir fundamentals
+            try:
+                tks = [m["id"] for m in f_metas if m.get("group") == m["id"]]
+                since = (pd.Timestamp.today() - pd.Timedelta(days=10)).strftime("%Y-%m-%d")
+                px = fundamentals.batch_prices(tks, since, chunk=100)
+                n = 0
+                for tk, new in px.items():
+                    F = fund.get(tk, {})
+                    new = new * F.get("px_scale", 1.0)
+                    old = f_series.get(tk)
+                    if old is None or new.empty:
+                        continue
+                    f_series[tk] = pd.concat([old[old.index < new.index[0]], new])
+                    last = float(new.iloc[-1])
+                    if F.get("shares") and f"{tk}__MCAP" in f_series:
+                        m0 = f_series[f"{tk}__MCAP"]
+                        f_series[f"{tk}__MCAP"] = pd.concat([m0[m0.index < new.index[0]], new * F["shares"]])
+                        F["mcap"] = last * F["shares"]
+                    eps = f_series.get(f"{tk}__EPS")
+                    if eps is not None and len(eps) and f"{tk}__PE" in f_series and eps.iloc[-1] > 0:
+                        p0 = f_series[f"{tk}__PE"]
+                        f_series[f"{tk}__PE"] = pd.concat([p0[p0.index < new.index[0]], new / float(eps.iloc[-1])])
+                    if isinstance(F.get("eps"), (int, float)) and F["eps"] and F["eps"] > 0 and not F.get("etf"):
+                        F["pe"] = last / F["eps"]
+                    n += 1
+                log.info("  precios de acciones/ETF refrescados: %d de %d", n, len(tks))
+            except Exception as e:  # noqa: BLE001
+                log.error("  no se pudieron refrescar precios de acciones: %s", e)
         else:
             log.info("Fundamentals de acciones…")
             scfg = yaml.safe_load(Path(args.stocks).read_text(encoding="utf-8"))

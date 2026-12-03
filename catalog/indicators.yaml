@@ -47,6 +47,10 @@ series:
   - {id: USDBRL,  name: USD/BRL,             cat: Monedas, src: yahoo, code: "BRL=X",    unit: BRL, dec: 4}
   - {id: USDMXN,  name: USD/MXN,             cat: Monedas, src: yahoo, code: "MXN=X",    unit: MXN, dec: 4}
   - {id: USDCLP,  name: USD/CLP (mercado),   cat: Monedas, src: yahoo, code: "CLP=X",    unit: CLP}
+  - {id: USDCHF,  name: USD/CHF,             cat: Monedas, src: yahoo, code: "CHF=X",    unit: CHF, dec: 4}
+  - {id: USDSEK,  name: USD/SEK,             cat: Monedas, src: yahoo, code: "SEK=X",    unit: SEK, dec: 4}
+  - {id: USDDKK,  name: USD/DKK,             cat: Monedas, src: yahoo, code: "DKK=X",    unit: DKK, dec: 4}
+  - {id: USDNOK,  name: USD/NOK,             cat: Monedas, src: yahoo, code: "NOK=X",    unit: NOK, dec: 4}
 
   # ---------------- Materias primas ----------------
   - {id: HG,      name: Cobre (COMEX),       cat: Materias primas, src: yahoo, code: "HG=F", unit: USD/lb, dec: 3}

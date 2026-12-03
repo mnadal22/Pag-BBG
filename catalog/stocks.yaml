@@ -10,6 +10,23 @@ groups:
               CMPC.SN, ENELAM.SN, ENELCHILE.SN, CCU.SN, ANDINA-B.SN, PARAUCO.SN, CAP.SN, COLBUN.SN,
               LTM.SN, ENTEL.SN, AGUAS-A.SN, VAPORES.SN, QUINENCO.SN, MALLPLAZA.SN, RIPLEY.SN, SMU.SN,
               CONCHATORO.SN, IAM.SN, ECL.SN, SONDA.SN, CENCOMALLS.SN]
+  - cat: Acciones Eurozona
+    tickers: [ASML.AS, SAP.DE, MC.PA, SIE.DE, TTE.PA, OR.PA, RMS.PA, ALV.DE, SAN.PA, AIR.PA, SU.PA, DTE.DE,
+              AI.PA, IBE.MC, SAN.MC, ITX.MC, BBVA.MC, MUV2.DE, BNP.PA, SAF.PA, EL.PA, CS.PA, UCG.MI, ISP.MI,
+              ENEL.MI, ENI.MI, RACE.MI, PRX.AS, INGA.AS, ADYEN.AS, AD.AS, HEIA.AS, PHIA.AS, WKL.AS, ASM.AS,
+              ABI.BR, KBC.BR, MBG.DE, BMW.DE, VOW3.DE, BAS.DE, BAYN.DE, IFX.DE, DB1.DE, DHL.DE, ADS.DE,
+              RHM.DE, DBK.DE, EOAN.DE, RWE.DE, MRK.DE, ENR.DE, KER.PA, DG.PA, RI.PA, BN.PA, GLE.PA, ACA.PA,
+              ORA.PA, SGO.PA, ENGI.PA, HO.PA, DSY.PA, ML.PA, STMPA.PA, STLAM.MI, G.MI, LDO.MI, PRY.MI,
+              TEF.MC, REP.MC, AMS.MC, CABK.MC, AENA.MC, NOKIA.HE, NDA-FI.HE, KNEBV.HE]
+  - cat: Acciones Reino Unido
+    tickers: [AZN.L, SHEL.L, HSBA.L, ULVR.L, BP.L, GSK.L, RIO.L, REL.L, DGE.L, BATS.L, LSEG.L, BARC.L, LLOY.L,
+              NWG.L, RR.L, BA.L, GLEN.L, AAL.L, NG.L, VOD.L, TSCO.L, PRU.L, CPG.L, EXPN.L, HLN.L, IMB.L,
+              LGEN.L, AV.L]
+  - cat: Acciones Suiza y nórdicos
+    tickers: [NESN.SW, NOVN.SW, ROG.SW, UBSG.SW, ZURN.SW, ABBN.SW, CFR.SW, LONN.SW, SIKA.SW, GIVN.SW,
+              ALC.SW, HOLN.SW, SREN.SW, NOVO-B.CO, DSV.CO, MAERSK-B.CO, VWS.CO, ORSTED.CO, CARL-B.CO,
+              COLO-B.CO, ATCO-A.ST, VOLV-B.ST, INVE-B.ST, ERIC-B.ST, HM-B.ST, SEB-A.ST, SAND.ST, ASSA-B.ST,
+              EVO.ST, EQNR.OL, DNB.OL, TEL.OL, NHY.OL, MOWI.OL]
 
 # ETFs (etf: true → ficha de fondo: patrimonio, gasto, yield, posiciones y sectores)
 etf_groups:
@@ -23,7 +40,11 @@ etf_groups:
   - cat: ETF · Internacional y países
     tickers: [ACWI, VT, VXUS, EFA, VEA, IEFA, EEM, VWO, IEMG, VGK, EZU, FEZ, EWJ, EWG, EWU, EWQ, EWI, EWP, EWL,
               EWD, EWN, EWC, EWA, EWH, EWS, EWY, EWT, INDA, FXI, MCHI, ASHR, KSA, EZA, TUR, THD, EIDO, EPHE, VNM,
-              ILF, ECH, EWZ, EWW, ARGT, EPU, GXG]
+              IEUR, EUFN, HEDJ, DBEU, ILF, ECH, EWZ, EWW, ARGT, EPU, GXG]
+  - cat: ETF · Europa (UCITS)
+    tickers: [IWDA.AS, VWCE.DE, EUNL.DE, SXR8.DE, CSPX.L, VUAA.DE, EQQQ.DE, IUSQ.DE, IUSN.DE, IS3N.DE, EMIM.AS,
+              IS3Q.DE, ZPRV.DE, EXS1.DE, EXW1.DE, EXSA.DE, IMEU.AS, VEUR.AS, MEUD.PA, EXV1.DE, IEAG.AS, EUNA.DE,
+              4GLD.DE]
   - cat: ETF · Renta fija
     tickers: [AGG, BND, GOVT, SHY, IEI, IEF, TLT, TIP, SGOV, BIL, LQD, VCIT, VCSH, HYG, JNK, EMB, EMLC, BNDX,
               MUB, MBB, FLOT, PFF]
