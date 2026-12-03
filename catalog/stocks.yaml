@@ -23,7 +23,7 @@ groups:
               NWG.L, RR.L, BA.L, GLEN.L, AAL.L, NG.L, VOD.L, TSCO.L, PRU.L, CPG.L, EXPN.L, HLN.L, IMB.L,
               LGEN.L, AV.L]
   - cat: Acciones Suiza y nórdicos
-    tickers: [NESN.SW, NOVN.SW, ROG.SW, UBSG.SW, ZURN.SW, ABBN.SW, CFR.SW, LONN.SW, SIKA.SW, GIVN.SW,
+    tickers: [NESN.SW, NOVN.SW, RO.SW, UBSG.SW, ZURN.SW, ABBN.SW, CFR.SW, LONN.SW, SIKA.SW, GIVN.SW,
               ALC.SW, HOLN.SW, SREN.SW, NOVO-B.CO, DSV.CO, MAERSK-B.CO, VWS.CO, ORSTED.CO, CARL-B.CO,
               COLO-B.CO, ATCO-A.ST, VOLV-B.ST, INVE-B.ST, ERIC-B.ST, HM-B.ST, SEB-A.ST, SAND.ST, ASSA-B.ST,
               EVO.ST, EQNR.OL, DNB.OL, TEL.OL, NHY.OL, MOWI.OL]
@@ -40,7 +40,7 @@ etf_groups:
   - cat: ETF · Internacional y países
     tickers: [ACWI, VT, VXUS, EFA, VEA, IEFA, EEM, VWO, IEMG, VGK, EZU, FEZ, EWJ, EWG, EWU, EWQ, EWI, EWP, EWL,
               EWD, EWN, EWC, EWA, EWH, EWS, EWY, EWT, INDA, FXI, MCHI, ASHR, KSA, EZA, TUR, THD, EIDO, EPHE, VNM,
-              IEUR, EUFN, HEDJ, DBEU, ILF, ECH, EWZ, EWW, ARGT, EPU, GXG]
+              IEUR, EUFN, HEDJ, DBEU, ILF, ECH, EWZ, EWW, ARGT, EPU]
   - cat: ETF · Europa (UCITS)
     tickers: [IWDA.AS, VWCE.DE, EUNL.DE, SXR8.DE, CSPX.L, VUAA.DE, EQQQ.DE, IUSQ.DE, IUSN.DE, IS3N.DE, EMIM.AS,
               IS3Q.DE, ZPRV.DE, EXS1.DE, EXW1.DE, EXSA.DE, IMEU.AS, VEUR.AS, MEUD.PA, EXV1.DE, IEAG.AS, EUNA.DE,

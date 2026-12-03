@@ -97,6 +97,21 @@ def batch_prices(tickers: list[str], start: str, chunk: int = 80) -> dict[str, p
 
 
 PRICES: dict[str, pd.Series] = {}
+_FX: dict[str, float | None] = {}
+
+
+def fx(src: str, dst: str) -> float | None:
+    """Tipo de cambio actual src→dst (unidades de dst por 1 src) desde Yahoo, con caché."""
+    if not src or src == dst:
+        return 1.0
+    k = f"{src}{dst}"
+    if k not in _FX:
+        try:
+            h = yf.Ticker(f"{k}=X").history(period="5d")["Close"].dropna()
+            _FX[k] = float(h.iloc[-1]) if len(h) else None
+        except Exception:  # noqa: BLE001
+            _FX[k] = None
+    return _FX[k]
 
 
 def stock(ticker: str, start: str) -> tuple[dict, dict[str, pd.Series]]:
@@ -134,10 +149,13 @@ def stock(ticker: str, start: str) -> tuple[dict, dict[str, pd.Series]]:
                 info[k] = info[k] / 100.0
         if info.get("shares"):
             info["mcap"] = float(close.iloc[-1]) * info["shares"]
-        if isinstance(info.get("bvps"), float) and info["bvps"] > 0:
-            info["pb"] = float(close.iloc[-1]) / info["bvps"]
-        if isinstance(info.get("eps"), float) and info["eps"] > 0:
-            info["pe"] = float(close.iloc[-1]) / info["eps"]
+        # UPA y valor libro vienen en la moneda de reporte (a veces USD): se convierten a libras
+        rate = fx(info.get("fin_currency") or "GBP", "GBP")
+        if rate:
+            if isinstance(info.get("bvps"), float) and info["bvps"] > 0:
+                info["pb"] = float(close.iloc[-1]) / (info["bvps"] * rate)
+            if isinstance(info.get("eps"), float) and info["eps"] > 0:
+                info["pe"] = float(close.iloc[-1]) / (info["eps"] * rate)
 
     same_ccy = not info.get("fin_currency") or not info.get("currency") or info["fin_currency"] == info["currency"]
 
