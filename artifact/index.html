@@ -569,7 +569,16 @@ function cagr(s, yrs){ if (!s||s.v.length<2) return null; const n=s.d.length-1, 
 async function getS(k){ try { return await series(k); } catch(e){ return null; } }
 
 async function ctx(id){
-  const m = metaOf(id), grp = m.group, F = (grp && fund[grp]) || {};
+  const m = metaOf(id), grp = m.group, F0 = (grp && fund[grp]) || {};
+  // Empresas que reportan en otra moneda (p. ej. USD y cotizan en libras o pesos): se pasan los montos de reporte a la moneda de cotización
+  const fxr = F0.fin_currency && F0.currency && F0.fin_currency !== F0.currency && nz(usd(1,F0.fin_currency)) && nz(usd(1,F0.currency)) ? usd(1,F0.fin_currency)/usd(1,F0.currency) : 1;
+  // Yahoo no es consistente: algunos campos ya vienen en la moneda de cotización. Se convierte solo si el ratio resultante es razonable.
+  const P0 = nz(F0.mcap) && nz(F0.shares) && F0.shares > 0 ? F0.mcap / F0.shares : null;
+  const okR = (r, lo, hi) => nz(r) && r >= lo && r <= hi;
+  const conv = (k, ratio, lo, hi) => { const v = F0[k]; if (!nz(v) || v === 0) return v; const a = ratio(v*fxr), b = ratio(v); return okR(a,lo,hi) || !okR(b,lo,hi) ? v*fxr : v; };
+  const F = fxr === 1 || !P0 ? F0 : Object.assign({}, F0, {
+    eps: conv("eps", v => P0/Math.abs(v), 1, 300), feps: conv("feps", v => P0/Math.abs(v), 1, 300), bvps: conv("bvps", v => P0/Math.abs(v), 0.05, 100),
+    ...Object.fromEntries(["revenue","fcf","cash","debt","ni_last"].map(k => [k, conv(k, v => F0.mcap/Math.abs(v), 0.02, 2000)])), fxr });
   const P = await getS(grp || id);
   const [pe, eps, rev, ni] = grp ? await Promise.all(["__PE","__EPS","__REV","__NI"].map(s => getS(grp+s))) : [null,null,null,null];
   const price = lastOf(P);
@@ -578,15 +587,15 @@ async function ctx(id){
   const ebit = nz(F.op_margin)&&nz(F.revenue) ? F.op_margin*F.revenue : null;
   const shares = F.shares || (nz(F.mcap)&&price ? F.mcap/price : null);
   const rf = (ROWS.find(r=>r.id==="UST10Y")||{}).last ?? 4.5;
-  const beta = nz(F.beta) ? F.beta : 1;
+  const beta = nz(F.beta) ? Math.min(2.5, Math.max(0.5, F.beta)) : 1;  // beta acotada: una beta negativa o casi 0 daría un Ke irreal
   const ke = (rf + beta*5)/100;
   const roeRaw = nz(F.roe) ? F.roe : null, roe = nz(roeRaw) ? Math.min(roeRaw, 0.40) : null, payout = nz(F.payout) ? F.payout : null;
   const gs = nz(roe)&&nz(payout) ? roe*(1-Math.min(1,payout)) : null;
   const gHist = Math.min(0.20, nz(cagr(eps,5)) ? cagr(eps,5) : (nz(cagr(eps,0)) ? cagr(eps,0) : 0.10));
   const gImpl = nz(roe)&&nz(payout) ? roe*(1-Math.min(1,payout)) : null;
   const payoutEff = nz(roe)&&roe>0 ? (nz(gImpl)&&gImpl<=Math.max(0,gHist) ? Math.min(1,payout) : Math.min(1, Math.max(0, 1-Math.max(0,gHist)/roe))) : payout;
-  const niLast = lastOf(ni) ?? (nz(F.margin)&&nz(F.revenue) ? F.margin*F.revenue : null);
-  return { id, grp, m, F, P, pe, eps, rev, ni, price, eps0: nz(F.eps)?F.eps:lastOf(eps), pe0: nz(F.pe)?F.pe:lastOf(pe),
+  const niLast = (nz(lastOf(ni)) ? lastOf(ni) * (F.fxr || 1) : null) ?? (nz(F.margin)&&nz(F.revenue) ? F.margin*F.revenue : null);
+  return { id, grp, m, F, P, pe, eps, rev, ni, price, eps0: nz(F.eps)?F.eps:lastOf(eps), pe0: F.fxr && nz(F.eps) && F.eps > 0 && price ? price/F.eps : nz(F.pe)?F.pe:lastOf(pe),
     pe5: meanSince(pe,5), pe10: meanSince(pe,10), peAll: meanSince(pe,99), epsC5: cagr(eps,5), epsCAll: cagr(eps,0), revC: cagr(rev,0),
     ebitda, nd, ebit, shares, rf, beta, ke, roe, payout, gs, niLast, dy: nz(F.dy)?F.dy/100:null, payoutEff, gHist };
 }
@@ -602,7 +611,7 @@ const CALCS = {
     val:v=>v.per*v.eps+(v.cash||0),
     out:(v,c)=>{ const V=v.per*v.eps+(v.cash||0); const opts=[["PER actual",c.pe0],["PER medio 5 años",c.pe5],["PER medio 10 años",c.pe10],["PER medio histórico",c.peAll],["PER forward",c.F.fpe]].filter(o=>nz(o[1]));
       return R("Valor por acción = PER × BPA", money(V))+MS(V,v.p)+`<table class="mini"><tr><th>Con…</th><th>PER</th><th>Valor</th><th>Margen</th></tr>${opts.map(([l,p])=>{const w=p*v.eps+(v.cash||0);return `<tr><td>${l}</td><td>${X1(p)}</td><td>${money(w)}</td><td class="${w>=v.p?"up":"down"}">${P1(w/v.p-1)}</td></tr>`;}).join("")}</table>`; } },
-  evebitda: { t:"Valor por EV/EBITDA", ref:"p. 112", f:c=>[["ebitda","EBITDA (millones)",M(c.ebitda)],["mult","Múltiplo EV/EBITDA (actual ajustado a su media de 5 años)",nz(c.F.ev_ebitda)&&nz(c.pe0)&&nz(c.pe5)&&c.pe0>0?c.F.ev_ebitda*c.pe5/c.pe0:c.F.ev_ebitda,"x"],["nd","Deuda neta (millones)",M(c.nd)],["sh","Acciones (millones)",M(c.shares)],["p","Precio actual",c.price]],
+  evebitda: { t:"Valor por EV/EBITDA", ref:"p. 112", f:c=>[["ebitda","EBITDA (millones)",M(c.ebitda)],["mult","Múltiplo EV/EBITDA (actual ajustado a su media de 5 años, ajuste máx. ±50%)",nz(c.F.ev_ebitda)&&nz(c.pe0)&&nz(c.pe5)&&c.pe0>0?c.F.ev_ebitda*Math.min(1.5,Math.max(0.67,c.pe5/c.pe0)):c.F.ev_ebitda,"x"],["nd","Deuda neta (millones)",M(c.nd)],["sh","Acciones (millones)",M(c.shares)],["p","Precio actual",c.price]],
     val:v=>(v.mult*v.ebitda-v.nd)/v.sh,
     out:v=>{ const EV=v.mult*v.ebitda, Ve=EV-v.nd, ps=Ve/v.sh; return R("EV = múltiplo × EBITDA",money(EV,0)+" M")+R("Valor del equity = EV − deuda neta",money(Ve,0)+" M")+R("Valor por acción",money(ps))+MS(ps,v.p); } },
   iper: { t:"iPER · Gordon-Shapiro", ref:"p. 152–158", f:c=>[["roe","ROE sostenible",nz(c.roe)?c.roe*100:15,"%"],["g","Crecimiento a perpetuidad (g)",3,"%"],["ke","Coste del capital (Ke)",c.ke*100,"%"],["eps","BPA",c.eps0],["p","Precio actual",c.price]],
@@ -754,7 +763,7 @@ function qualityHTML(c){
   if (nz(F.payout)) A(F.payout > 1, `Payout ${P1(F.payout,0)}: reparte más de lo que gana.`, `Payout ${P1(F.payout,0)}.`);
   if (nz(F.roe)) A(F.roe < c.ke, `ROE ${P1(F.roe)} < Ke ${P1(c.ke)}: crecer destruye valor (p. 159, 194).`, `ROE ${P1(F.roe)} > Ke ${P1(c.ke)}: crea valor.`);
   if (nz(F.eps_growth)&&nz(c.pe0)) A(F.eps_growth < 0 && c.pe0 < (c.pe5??99), `BPA cayendo (${P1(F.eps_growth)}) con PER bajo: riesgo de trampa de valor.`, `Sin señal de trampa de valor por caída de beneficios.`);
-  if (ccy) al.push([true, `Reporta en ${F.fin_currency} y cotiza en ${F.currency}: PER y ratios de Yahoo pueden mezclar monedas.`]);
+  if (ccy) al.push([true, `Reporta en ${F.fin_currency} y cotiza en ${F.currency}: aquí UPA, valor libro y montos se convierten al tipo de cambio actual (${fmt(F.fxr||1, 4)}). El PER histórico no está disponible.`]);
   const key = "chk:" + c.grp; let saved = {}; try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch(e){}
   const nChk = CHECK.reduce((a,g)=>a+g.length-1,0), nOn = Object.values(saved).filter(Boolean).length;
   return `<h3 class="fh">Tipo de empresa</h3><div class="pill2">${esc(cls)}</div><div class="note">${esc(det)} Clasificación automática según la historia del BPA (Peter Lynch y categorías del curso, p. 55–56).</div>
@@ -886,7 +895,7 @@ function lynchOf(F){
 }
 function derived(r){
   const F = fund[r.id] || {}, d = {};
-  const ke = (RF() + (nz(F.beta)?F.beta:1)*SCR.erp)/100, g = SCR.g/100, roe = nz(F.roe) ? Math.min(F.roe,0.4) : null;
+  const ke = (RF() + (nz(F.beta)?Math.min(2.5,Math.max(0.5,F.beta)):1)*SCR.erp)/100, g = SCR.g/100, roe = nz(F.roe) ? Math.min(F.roe,0.4) : null;
   d.ke = ke; d.roeke = nz(F.roe) ? F.roe - ke : null;
   d.iper = nz(roe) && roe > 0 && ke > g ? Math.max(0,(1-g/roe)/(ke-g)) : null;
   d.msiper = nz(d.iper) && nz(F.eps) && F.eps > 0 && r.last ? d.iper*F.eps/r.last - 1 : null;
